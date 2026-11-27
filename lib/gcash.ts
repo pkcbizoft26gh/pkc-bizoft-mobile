@@ -3,6 +3,7 @@ import * as MediaLibrary from 'expo-media-library/legacy'
 
 import { Alert } from '@/components/AppAlert'
 import { GCASH_QR_BASE64 } from '@/lib/gcashQrData'
+import { businessName } from '@/lib/business'
 
 // The GCash InstaPay QR that customers pay to (bundled with the app).
 export const GCASH_QR_IMAGE = require('../assets/images/gcash-qr-crop.png')
@@ -20,11 +21,11 @@ export async function saveGcashQr() {
       return false
     }
 
-    const target = `${FileSystem.cacheDirectory}PKC-NetLink-GCash-QR.png`
+    const target = `${FileSystem.cacheDirectory}${businessName().replace(/[^A-Za-z0-9]+/g, '-')}-GCash-QR.png`
     await FileSystem.writeAsStringAsync(target, GCASH_QR_BASE64, { encoding: FileSystem.EncodingType.Base64 })
 
     await MediaLibrary.saveToLibraryAsync(target)
-    Alert.alert('QR saved', 'The PKC NetLink GCash QR is in your gallery (Photos). Follow the steps below to pay with it.')
+    Alert.alert('QR saved', `The ${businessName()} GCash QR is in your gallery (Photos). Follow the steps below to pay with it.`)
     return true
   } catch (error: any) {
     console.warn('Saving the GCash QR failed:', error)

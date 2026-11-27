@@ -11,6 +11,7 @@ import {
   setBiometricLockEnabled,
   unlockWithBiometrics,
 } from '@/lib/biometric'
+import { APP_NAME } from '@/lib/business'
 
 /** Profile setting: require fingerprint / face to open the app. Hidden if the phone can't do it. */
 export function BiometricToggle() {
@@ -50,7 +51,7 @@ export function BiometricToggle() {
       </View>
       <View style={styles.text}>
         <Text style={styles.title}>App lock</Text>
-        <Text style={styles.subtitle}>Use your fingerprint or face to open PKC NetLink</Text>
+        <Text style={styles.subtitle}>Use your fingerprint or face to open {APP_NAME}</Text>
       </View>
       <Switch
         value={enabled}

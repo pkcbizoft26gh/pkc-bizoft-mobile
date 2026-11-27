@@ -6,6 +6,7 @@ import { colors, radii } from '@/constants/theme'
 import { supabase } from '@/lib/supabase'
 import { isBiometricLockEnabled, unlockWithBiometrics } from '@/lib/biometric'
 import { RobotMark } from '@/components/RobotMark'
+import { APP_NAME } from '@/lib/business'
 
 // Full-screen lock shown on top of the whole app when the customer turned on
 // "Unlock with fingerprint / face" in Profile. It locks when the app opens and
@@ -80,7 +81,7 @@ export function BiometricGate() {
   return (
     <View style={styles.cover}>
       <RobotMark />
-      <Text style={styles.title}>PKC NetLink is locked</Text>
+      <Text style={styles.title}>{APP_NAME} is locked</Text>
       <Text style={styles.subtitle}>Use your fingerprint or face to continue.</Text>
 
       <Pressable onPress={prompt} disabled={busy} style={({ pressed }) => [styles.button, (pressed || busy) && styles.pressed]}>

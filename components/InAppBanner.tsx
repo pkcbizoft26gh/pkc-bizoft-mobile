@@ -7,6 +7,7 @@ import { useRouter } from 'expo-router'
 
 import { colors, radii, shadows } from '@/constants/theme'
 import { requestInboxRefresh, showBanner, subscribeBanner, type BannerMessage } from '@/lib/inAppBanner'
+import { businessName } from '@/lib/business'
 
 // A banner that slides down from the top when something new arrives while the app is
 // open. Tapping it opens the right screen. It also listens for pushes that arrive while
@@ -62,7 +63,7 @@ export function InAppBanner({ role }: { role: 'customer' | 'technician' | null }
     })
     const sub = Notifications.addNotificationReceivedListener((notification) => {
       const content = notification.request.content
-      const title = content.title || 'PKC NetLink'
+      const title = content.title || businessName()
       const body = content.body || ''
       const route = (content.data as { route?: string } | undefined)?.route
       requestInboxRefresh()

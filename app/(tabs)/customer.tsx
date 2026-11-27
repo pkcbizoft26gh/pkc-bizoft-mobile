@@ -58,6 +58,7 @@ import { PhotoViewer } from '@/components/PhotoViewer'
 import { PAY_ALL } from '@/components/PayBillSheet'
 import { TicketChat } from '@/components/TicketChat'
 import { useLiveRefresh } from '@/lib/live'
+import { APP_NAME, useBusiness } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -257,6 +258,8 @@ function getRequestLabel(
 }
 
 export default function CustomerDashboard() {
+  const biz = useBusiness()
+  const bizName = biz?.name ?? APP_NAME
   const router = useRouter()
 
   const [loading, setLoading] =
@@ -1042,7 +1045,7 @@ export default function CustomerDashboard() {
               <Text
                 style={styles.eyebrow}
               >
-                PKC NETLINK
+                {bizName.toUpperCase()}
               </Text>
 
               <Text
@@ -1978,7 +1981,7 @@ export default function CustomerDashboard() {
           <Text
             style={styles.footerText}
           >
-            PKC NETLINK · POWERED BY BIZOFT
+            {bizName.toUpperCase()} · POWERED BY BIZOFT
           </Text>
 
           <View

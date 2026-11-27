@@ -27,6 +27,7 @@ import { useConnection } from '@/lib/connection'
 import { subscribeChatSeen, unreadChats } from '@/lib/chatSeen'
 import { useLiveRefresh } from '@/lib/live'
 import { planLabel } from '../../lib/plans'
+import { APP_NAME, useBusiness } from '@/lib/business'
 
 // The technician's day at a glance: the job to do next, their own numbers,
 // anything waiting on them, and a search to look up any customer.
@@ -75,6 +76,8 @@ function pickNext(jobs: NextJob[]) {
 }
 
 export default function TechnicianDashboard() {
+  const biz = useBusiness()
+  const bizName = biz?.name ?? APP_NAME
   const router = useRouter()
   const { isOnline } = useConnection()
 
@@ -268,7 +271,7 @@ export default function TechnicianDashboard() {
         <View style={styles.header}>
           <Image source={require('../../assets/images/pkc-logo-480.png')} style={styles.logo} resizeMode="contain" />
           <View style={styles.headerText}>
-            <Text style={styles.eyebrow}>PKC NETLINK • FIELD OPERATIONS</Text>
+            <Text style={styles.eyebrow}>{bizName.toUpperCase()} • FIELD OPERATIONS</Text>
             <Text style={styles.title} numberOfLines={1}>
               Hello, {firstName} 👋
             </Text>

@@ -41,6 +41,7 @@ import { takePhoto, uploadJobPhoto, uploadSignature, type Stroke } from '@/lib/j
 import { planLabel } from '../../lib/plans'
 import { useShareTechLocation } from '../../lib/techTracking'
 import { tourRef, tourScroll } from '@/lib/tour'
+import { APP_NAME } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -1241,7 +1242,7 @@ export default function JobsScreen() {
               color={colors.warning}
             />
             <Text style={styles.errorText}>
-              Turn on location for PKC NetLink to see the nearest jobs first.
+              Turn on location for {APP_NAME} to see the nearest jobs first.
             </Text>
           </GlassCard>
         ) : null}

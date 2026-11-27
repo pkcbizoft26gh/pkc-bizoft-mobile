@@ -3,6 +3,7 @@ import { Redirect } from 'expo-router';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
+import { APP_NAME } from '@/lib/business'
 
 function withTimeout<T>(
   promise: Promise<T>,
@@ -88,7 +89,7 @@ export default function Index() {
         setError(
           isTimeout
             ? 'This is taking longer than expected. Please check your internet connection and try again.'
-            : 'A connection to the internet is required to use PKC NetLink. Please check your connection and try again.',
+            : `A connection to the internet is required to use ${APP_NAME}. Please check your connection and try again.`,
         );
         setChecking(false);
       });

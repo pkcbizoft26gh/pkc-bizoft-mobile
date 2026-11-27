@@ -1,6 +1,7 @@
 import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
 import { File, Paths } from 'expo-file-system'
+import { businessName } from '@/lib/business'
 
 // Turns a payment receipt into a PDF the customer can save or send. The HTML is
 // plain and self-contained (no remote images or fonts) so it prints the same on
@@ -44,7 +45,7 @@ function day(value: string | null | undefined) {
 
 export function receiptFileName(receipt: ReceiptData) {
   const base = (receipt.receipt_number || 'receipt').replace(/[^A-Za-z0-9_-]+/g, '-').slice(0, 40)
-  return `PKC-NetLink-${base}`
+  return `${businessName().replace(/[^A-Za-z0-9]+/g, '-')}-${base}`
 }
 
 export function buildReceiptHtml(receipt: ReceiptData) {
@@ -86,13 +87,13 @@ export function buildReceiptHtml(receipt: ReceiptData) {
 </style>
 </head>
 <body>
-  <div class="brand">PKC NETLINK</div>
+  <div class="brand">${escapeHtml(businessName().toUpperCase())}</div>
   <h1>Payment receipt</h1>
   <div class="sub">Thank you for your payment.</div>
   <div class="amount">${escapeHtml(peso(receipt.amount))}</div>
   <table>${body}</table>
   <div class="paid">PAID</div>
-  <div class="foot">This acknowledges your payment to PKC NetLink. It was issued electronically and is valid without a signature. It is not a BIR official receipt or invoice. Powered by BIZOFT.</div>
+  <div class="foot">This acknowledges your payment to ${escapeHtml(businessName())}. It was issued electronically and is valid without a signature. It is not a BIR official receipt or invoice. Powered by BIZOFT.</div>
 </body>
 </html>`
 }

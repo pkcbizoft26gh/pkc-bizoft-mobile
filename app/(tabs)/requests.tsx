@@ -24,6 +24,7 @@ import { TicketChat } from '@/components/TicketChat'
 import { useLiveRefresh } from '@/lib/live'
 import { OutageBanner } from '@/components/OutageBanner'
 import { planLabel } from '../../lib/plans'
+import { businessName } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -418,7 +419,7 @@ export default function RequestsScreen() {
 
       Alert.alert(
         'Issue Submitted ✓',
-        'Thank you for letting us know.\n\nYour issue has been successfully submitted to the PKC NetLink service team. The nearest available technician will pick it up.' +
+        `Thank you for letting us know.\n\nYour issue has been successfully submitted to the ${businessName()} service team. The nearest available technician will pick it up.` +
           (coords
             ? ''
             : '\n\nWe could not read your location. Turn on location next time so technicians can find you faster.') +
@@ -1040,12 +1041,12 @@ function TechnicianCard({
       'Not provided'
 
     const subject =
-      `PKC NetLink Customer Support - ${accountId}`
+      `${businessName()} Customer Support - ${accountId}`
 
     const body = [
       `Hello ${technicianName},`,
       '',
-      'I am contacting you regarding my PKC NetLink service account.',
+      `I am contacting you regarding my ${businessName()} service account.`,
       '',
       'CUSTOMER INFORMATION',
       `Customer Name: ${customerName}`,

@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Alert } from '@/components/AppAlert'
 import { colors, radii } from '@/constants/theme'
 import { Fix, locateForPin, savePinFix } from '@/lib/pinCapture'
+import { APP_NAME } from '@/lib/business'
 
 // A fixed, non-draggable map: the pin is wherever the phone's GPS says the
 // customer is, and the customer can only confirm it or track again.
@@ -64,7 +65,7 @@ export function PinConfirmModal({
     setStage('idle')
     setProblem(
       result.status === 'no-location'
-        ? 'We could not read your location. Turn on Location (GPS), allow PKC NetLink to use it, then try again.'
+        ? `We could not read your location. Turn on Location (GPS), allow ${APP_NAME} to use it, then try again.`
         : `Your GPS is only accurate to about ${Math.round(result.accuracy)} m. Step outside or next to a window and try again.`,
     )
   }

@@ -2,6 +2,7 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'rea
 import { Ionicons } from '@expo/vector-icons'
 import { colors, radii } from '@/constants/theme'
 import { useConnection } from '@/lib/connection'
+import { APP_NAME } from '@/lib/business'
 
 // A popup that sits above every screen, including login, whenever the
 // backend can't be reached. It can't be dismissed: it closes by itself the
@@ -38,7 +39,7 @@ export function OfflineModal() {
           <Text style={styles.title}>No Internet Connection</Text>
 
           <Text style={styles.message}>
-            PKC NetLink needs an internet connection to sign you in and keep your account up to
+            {APP_NAME} needs an internet connection to sign you in and keep your account up to
             date. Check your Wi-Fi or mobile data. We&apos;ll reconnect automatically.
           </Text>
 

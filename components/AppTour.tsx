@@ -52,7 +52,7 @@ const CUSTOMER_STEPS: Step[] = [
   { route: '/customer', target: 'qa-help', title: 'Report an issue', text: 'Something wrong? Tap here to tell us.' },
   { route: '/requests', target: 'req-report', title: 'Requests', text: 'Describe the problem. A technician is assigned and you can chat with them.' },
   { route: '/referrals', target: 'tab:referrals', title: 'Referrals', text: 'Invite friends and earn when they get installed.' },
-  { route: '/referrals', target: 'ref-share', optional: true, title: 'Share your code', text: 'Send your code to a friend. You earn ₱250 per friend.' },
+  { route: '/referrals', target: 'ref-share', optional: true, title: 'Share your code', text: 'Send your code to a friend. You earn a reward for each friend who joins.' },
   { route: '/referrals', target: 'ref-withdraw', optional: true, title: 'Withdraw', text: 'Ask Accounting to send your rewards to GCash or a bank.' },
   { route: '/profile', target: 'tab:profile', title: 'Profile', text: 'Your details, password, rating and help.' },
   { route: '/profile', target: 'prof-help', optional: true, title: 'Help & legal', text: 'Replay this tour, or read the Terms and Privacy Policy.' },

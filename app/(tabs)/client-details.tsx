@@ -35,6 +35,7 @@ import { GlassCard } from '../../components/GlassCard'
 import { SectionTabs } from '../../components/SectionTabs'
 import { supabase } from '@/lib/supabase'
 import { planLabel } from '../../lib/plans'
+import { APP_NAME, useBusiness } from '@/lib/business'
 
 type Client = {
   id: string
@@ -77,6 +78,8 @@ type CrewPerson = {
 }
 
 export default function ClientDetailsScreen() {
+  const biz = useBusiness()
+  const bizName = biz?.name ?? APP_NAME
   const router = useRouter()
 
   const params = useLocalSearchParams<{
@@ -562,7 +565,7 @@ export default function ClientDetailsScreen() {
       if (status !== Location.PermissionStatus.GRANTED) {
         Alert.alert(
           'Location permission needed',
-          'Allow PKC NetLink to access your phone location so the map can show where you are and help you navigate to the client.'
+          `Allow ${APP_NAME} to access your phone location so the map can show where you are and help you navigate to the client.`
         )
         return
       }
@@ -2158,7 +2161,7 @@ export default function ClientDetailsScreen() {
           <Text
             style={styles.footerText}
           >
-            PKC NETLINK • Technician Client View
+            {bizName.toUpperCase()} • Technician Client View
           </Text>
         </View>
       </ScrollView>

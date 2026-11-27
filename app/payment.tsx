@@ -56,6 +56,7 @@ import { tourRef, tourScroll } from '@/lib/tour'
 import { LocationSelector, SelectedLocation } from '@/components/LocationSelector'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstBillDate, isNewCustomer, planLabel } from '../lib/plans'
+import { APP_NAME, useBusiness } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -218,6 +219,8 @@ function EmptyRow({
 }
 
 export default function PaymentScreen() {
+  const biz = useBusiness()
+  const bizName = biz?.name ?? APP_NAME
   const router = useRouter()
   const insets = useSafeAreaInsets()
   const params = useLocalSearchParams<{ section?: string; t?: string; pay?: string; receipt?: string }>()
@@ -299,7 +302,7 @@ export default function PaymentScreen() {
     if (!found) {
       Alert.alert(
         'Location needed',
-        'We could not read your location. Turn on Location (GPS) and allow PKC NetLink to use it, then tap Refresh location.',
+        `We could not read your location. Turn on Location (GPS) and allow ${APP_NAME} to use it, then tap Refresh location.`,
       )
     } else if (found.accuracy > 50) {
       Alert.alert(
@@ -1752,7 +1755,7 @@ export default function PaymentScreen() {
                   </View>
                   <View style={styles.gcashPlanContent}>
                     <Text style={styles.gcashPlanTitle}>Pay this plan with GCash</Text>
-                    <Text style={styles.gcashPlanText}>Scan the official PKC NetLink GCash QR and pay exactly {formatMoney(Number(paymentAmount || 0))}.</Text>
+                    <Text style={styles.gcashPlanText}>Scan the official {bizName} GCash QR and pay exactly {formatMoney(Number(paymentAmount || 0))}.</Text>
                   </View>
                   <Pressable onPress={() => openGcashQr(Number(paymentAmount || 0), 'plan')} style={({ pressed }) => [styles.gcashPayButton, pressed && styles.pressed]}>
                     <Ionicons name="qr-code" size={17} color={colors.bg} />
@@ -2576,7 +2579,7 @@ export default function PaymentScreen() {
                 </View>
                 <View style={styles.qrModalHeaderText}>
                   <Text style={styles.qrModalTitle}>Pay with GCash</Text>
-                  <Text style={styles.qrModalSubtitle}>PKC NetLink Business Payment</Text>
+                  <Text style={styles.qrModalSubtitle}>{bizName} Business Payment</Text>
                 </View>
                 <Pressable onPress={() => setShowGcashQr(false)} style={styles.qrCloseButton}>
                   <Ionicons name="close" size={21} color={colors.muted} />

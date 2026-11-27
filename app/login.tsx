@@ -25,6 +25,7 @@ import { attemptsMessage, checkLock, lockMessage, recordAttempt } from '../lib/l
 import { VerifyEmailModal } from '../components/VerifyEmailModal';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
+import { APP_NAME } from '@/lib/business'
 
 const COLORS = {
   background: '#020914',
@@ -463,7 +464,7 @@ export default function LoginScreen() {
               />
             </View>
 
-            <Text style={styles.brand}>PKC NETLINK</Text>
+            <Text style={styles.brand}>{APP_NAME}</Text>
 
             <Text style={styles.tagline}>
               POWERED BY BIZOFT

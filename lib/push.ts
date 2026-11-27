@@ -5,6 +5,7 @@ import Constants from 'expo-constants'
 
 import { supabase } from '@/lib/supabase'
 
+
 /** Server pushes use this channel (send-push sets channel_id): pops up with sound, shows on the lock screen. */
 export const ALERT_CHANNEL_ID = 'pkc-alerts'
 const BACKGROUND_TIP_KEY = 'pkc.push.backgroundTipShown'
@@ -30,7 +31,7 @@ let tokenListener: Notifications.EventSubscription | null = null
 async function ensureAlertChannel() {
   await Notifications.setNotificationChannelAsync(ALERT_CHANNEL_ID, {
     name: 'Alerts',
-    description: 'Bills, payments, jobs and messages from PKC NetLink',
+    description: 'Bills, payments, jobs and messages from your provider',
     importance: Notifications.AndroidImportance.MAX,
     sound: 'default',
     enableVibrate: true,

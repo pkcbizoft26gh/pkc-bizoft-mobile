@@ -6,6 +6,7 @@ import { useRouter } from 'expo-router'
 
 import { colors, radii } from '@/constants/theme'
 import { supabase } from '../lib/supabase'
+import { businessName } from '@/lib/business'
 
 // Home-screen popups for referrals:
 // - the new customer: "Welcome, you were referred by Maria" + choose a plan
@@ -83,7 +84,7 @@ export function ReferralPopups({ client }: Props) {
 
   const title =
     popup.kind === 'welcome'
-      ? 'Welcome to PKC NetLink!'
+      ? `Welcome to ${businessName()}!`
       : popup.names.length === 1
         ? 'New referral!'
         : `${popup.names.length} new referrals!`

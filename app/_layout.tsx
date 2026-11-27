@@ -24,6 +24,7 @@ import { LegalSheet } from '../components/LegalSheet';
 import { Alert, AlertHost } from '../components/AppAlert';
 import { BiometricGate } from '../components/BiometricGate';
 import { installErrorReporter, setCurrentScreen } from '../lib/errorReporter';
+import { APP_NAME } from '@/lib/business'
 
 // Remembers which screen is open and reports crashes (see lib/errorReporter).
 function ErrorReporterHost() {
@@ -181,7 +182,7 @@ function RootNavigator() {
       setStartupError(
         isTimeout
           ? "This is taking longer than expected. Please check your internet connection and try again."
-          : 'A connection to the internet is required to use PKC NetLink. Please check your connection and try again.',
+          : `A connection to the internet is required to use ${APP_NAME}. Please check your connection and try again.`,
       );
     } finally {
       // Let the intro play for at least a moment, even on a fast connection.
@@ -465,7 +466,7 @@ function RootNavigator() {
             },
           ]}
         >
-          <Text style={styles.brandName}>PKC NETLINK</Text>
+          <Text style={styles.brandName}>{APP_NAME}</Text>
         </Animated.View>
 
         <Animated.View

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as LocalAuthentication from 'expo-local-authentication'
+import { APP_NAME } from '@/lib/business'
 
 const ENABLED_KEY = 'biometric-lock-enabled'
 
@@ -34,7 +35,7 @@ export async function setBiometricLockEnabled(enabled: boolean) {
 }
 
 /** Shows the system fingerprint / face prompt. Resolves true when it succeeds. */
-export async function unlockWithBiometrics(message = 'Unlock PKC NetLink') {
+export async function unlockWithBiometrics(message = `Unlock ${APP_NAME}`) {
   try {
     const result = await LocalAuthentication.authenticateAsync({
       promptMessage: message,

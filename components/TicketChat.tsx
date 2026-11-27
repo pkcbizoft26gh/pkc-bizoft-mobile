@@ -25,6 +25,7 @@ import { photoBytes } from '@/lib/photoBytes'
 import { friendlyError } from '@/lib/errors'
 import { markChatSeen, setOpenChat } from '@/lib/chatSeen'
 import { useLiveRefresh } from '@/lib/live'
+import { APP_NAME } from '@/lib/business'
 
 // A message thread on one issue report. Customers, the technician on the job
 // and support staff all see the same conversation. The database decides who may
@@ -156,7 +157,7 @@ export function TicketChat({ visible, requestId, title, subtitle, closed, onClos
           ? await ImagePicker.requestCameraPermissionsAsync()
           : await ImagePicker.requestMediaLibraryPermissionsAsync()
         if (!permission.granted) {
-          setError(fromCamera ? 'Allow the camera for PKC NetLink to take a photo.' : 'Allow photo access for PKC NetLink to send a picture.')
+          setError(fromCamera ? `Allow the camera for ${APP_NAME} to take a photo.` : `Allow photo access for ${APP_NAME} to send a picture.`)
           return
         }
         const options = { mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.6 }

@@ -6,6 +6,7 @@ import * as Notifications from 'expo-notifications'
 
 import { colors, radii } from '@/constants/theme'
 import { AvailableUpdate, checkForUpdate, downloadAndInstall, installedVersion } from '@/lib/updates'
+import { APP_NAME } from '@/lib/business'
 
 // Do not hammer GitHub: re-check when the app returns to the foreground, but
 // at most this often.
@@ -26,7 +27,7 @@ async function notifyOnce(version: string) {
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'Update available',
-        body: `PKC NetLink ${version} is ready. Open the app to install it.`,
+        body: `${APP_NAME} ${version} is ready. Open the app to install it.`,
       },
       trigger: null,
     })
@@ -86,7 +87,7 @@ export function UpdatePrompt() {
           </View>
           <Text style={styles.title}>Update available</Text>
           <Text style={styles.body}>
-            PKC NetLink {update.version} is ready (you have {installedVersion}). Install it to get the latest fixes
+            {APP_NAME} {update.version} is ready (you have {installedVersion}). Install it to get the latest fixes
             and features.
           </Text>
 

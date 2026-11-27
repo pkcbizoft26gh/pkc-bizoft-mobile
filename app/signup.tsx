@@ -27,6 +27,9 @@ import { openLegal } from '../components/LegalSheet'
 import { postApi } from '../lib/api'
 import { passwordWarning } from '../lib/passwordStrength'
 import { colors, radii } from '../constants/theme'
+import { APP_NAME } from '../lib/business'
+
+type PublicBusiness = { id: string; name: string; slug: string | null }
 
 type LocationOption = {
   code: string
@@ -310,7 +313,7 @@ export default function SignupScreen() {
   const intro = React.useRef(new Animated.Value(0)).current
   const glow = React.useRef(new Animated.Value(0)).current
   const router = useRouter()
-  const params = useLocalSearchParams<{ ref?: string }>()
+  const params = useLocalSearchParams<{ ref?: string; business?: string }>()
 
   const [fullName, setFullName] = useState('')
   const [email, setEmail] = useState('')
@@ -322,6 +325,26 @@ export default function SignupScreen() {
   const [purok, setPurok] = useState('')
   const [referralCode, setReferralCode] = useState('')
   const [agreed, setAgreed] = useState(false)
+  // Businesses on BIZOFT that take sign-ups. With only one, it is picked for you.
+  const [businesses, setBusinesses] = useState<PublicBusiness[]>([])
+  const [business, setBusiness] = useState('')
+
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const { data } = await supabase.rpc('public_businesses')
+      if (!alive) return
+      const list = ((data || []) as PublicBusiness[]).filter((b) => b.slug)
+      setBusinesses(list)
+      const wanted = params.business ? String(params.business) : ''
+      const pick = list.find((b) => b.slug === wanted) ?? (list.length === 1 ? list[0] : undefined)
+      if (pick?.slug) setBusiness(pick.slug)
+    })()
+    return () => {
+      alive = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   // If this screen was opened via a pkcbizoft://signup?ref=CODE link
   // (only works when the app is already installed), pre-fill the
@@ -760,6 +783,11 @@ export default function SignupScreen() {
       return
     }
 
+    if (businesses.length > 1 && !business && !referralCode.trim()) {
+      setErrorMessage('Choose the business you are a customer of.')
+      return
+    }
+
     if (!agreed) {
       setErrorMessage('Please accept the Terms and Conditions and the Privacy Policy to continue.')
       return
@@ -785,6 +813,7 @@ export default function SignupScreen() {
           barangay_code: selectedBarangay,
           area: readableArea,
           referral_code: referralCode.trim() || null,
+          business: business || null,
           terms_accepted: true,
         },
       })
@@ -874,7 +903,7 @@ export default function SignupScreen() {
             resizeMode="contain"
           />
 
-          <Text style={styles.brand}>PKC NETLINK</Text>
+          <Text style={styles.brand}>{APP_NAME}</Text>
           <Text style={styles.tagline}>CREATE YOUR ACCOUNT</Text>
         </Animated.View>
 
@@ -1069,6 +1098,31 @@ export default function SignupScreen() {
               </Pressable>
             </View>
           </View>
+
+          {businesses.length > 1 && (
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Your business</Text>
+              <View style={styles.bizRow}>
+                {businesses.map((b) => {
+                  const on = business === b.slug
+                  return (
+                    <Pressable
+                      key={b.id}
+                      onPress={() => {
+                        setBusiness(b.slug ?? '')
+                        setErrorMessage('')
+                      }}
+                      style={[styles.bizChip, on && styles.bizChipOn]}
+                      accessibilityRole="radio"
+                      accessibilityState={{ selected: on }}
+                    >
+                      <Text style={[styles.bizChipText, on && styles.bizChipTextOn]}>{b.name}</Text>
+                    </Pressable>
+                  )
+                })}
+              </View>
+            </View>
+          )}
 
           <View style={styles.fieldGroup}>
             <Text style={styles.label}>
@@ -1384,6 +1438,29 @@ export default function SignupScreen() {
 }
 
 const styles = StyleSheet.create({
+  bizRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  bizChip: {
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  bizChipOn: {
+    borderColor: colors.accent,
+    backgroundColor: colors.accentSoft,
+  },
+  bizChipText: {
+    color: colors.muted,
+    fontWeight: '600',
+  },
+  bizChipTextOn: {
+    color: colors.text,
+  },
   backgroundLayer: {
     position: 'absolute',
     top: 0,

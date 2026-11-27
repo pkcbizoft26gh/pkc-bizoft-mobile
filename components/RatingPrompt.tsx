@@ -18,6 +18,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors, radii } from '@/constants/theme'
 import { supabase } from '@/lib/supabase'
 
+
 // Lets a customer rate a finished job (and its technician) or the service as a
 // whole: 1-5 stars and an optional comment. The server enforces one rating per
 // job and one overall rating ever; the overall one is changed through the help bot.
@@ -71,7 +72,7 @@ const SERVICE_TARGET: Target = {
   kind: 'service',
   repairId: null,
   title: 'Rate our service',
-  subtitle: 'Tell us how PKC NetLink is doing overall.',
+  subtitle: 'Tell us how we are doing overall.',
 }
 
 export function RatingPrompt() {

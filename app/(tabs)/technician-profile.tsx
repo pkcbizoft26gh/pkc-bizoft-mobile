@@ -19,6 +19,7 @@ import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 import { BiometricToggle } from '@/components/BiometricToggle'
 import { PasswordCard } from '@/components/ChangePasswordModal'
+import { APP_NAME, useBusiness } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -42,6 +43,8 @@ type LocationRow = {
 }
 
 export default function TechnicianProfileScreen() {
+  const biz = useBusiness()
+  const bizName = biz?.name ?? APP_NAME
   const [loading, setLoading] = useState(true)
 
   const [email, setEmail] = useState('')
@@ -364,7 +367,7 @@ export default function TechnicianProfileScreen() {
         <View style={styles.header}>
           <View style={styles.headerText}>
             <Text style={styles.eyebrow}>
-              PKC NETLINK
+              {bizName.toUpperCase()}
             </Text>
 
             <Text style={styles.title}>
@@ -590,7 +593,7 @@ export default function TechnicianProfileScreen() {
 
           <View style={styles.appInfo}>
             <Text style={styles.appTitle}>
-              PKC NETLINK
+              {bizName.toUpperCase()}
             </Text>
 
             <Text style={styles.appSubtitle}>
@@ -624,7 +627,7 @@ export default function TechnicianProfileScreen() {
         </Pressable>
 
         <Text style={styles.footer}>
-          PKC NETLINK · POWERED BY BIZOFT
+          {bizName.toUpperCase()} · POWERED BY BIZOFT
         </Text>
       </ScrollView>
     </View>

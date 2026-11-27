@@ -20,6 +20,7 @@ import { supabase } from '../../lib/supabase';
 import { colors, radii } from '../../constants/theme';
 import { tourRef, tourScroll } from '@/lib/tour'
 import { useLiveRefresh } from '@/lib/live'
+import { APP_NAME, currentBusiness, useBusiness } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -91,7 +92,11 @@ type ReferredCustomer = {
   reward_amount: number | null;
 };
 
-const TRANSFER_FEE = 5;
+// Each business sets its own referral reward and transfer fee (my_business()).
+// Read at call time so callbacks never hold an old value; the original 250 / 5 are the fallback.
+const transferFee = () => currentBusiness()?.referral_fee ?? 5;
+const rewardAmount = () => currentBusiness()?.referral_reward ?? 250;
+const pesoWhole = (v: number) => `₱${v.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
 
 const APP_DOWNLOAD_URL =
   'https://github.com/pkcbizoft26gh/pkc-bizoft-mobile/releases/latest/download/app-release.apk';
@@ -116,6 +121,10 @@ function referralStep(stage: string) {
 }
 
 export default function ReferralsScreen() {
+  const biz = useBusiness();
+  const bizName = biz?.name ?? APP_NAME;
+  const reward = pesoWhole(biz?.referral_reward ?? rewardAmount());
+  const referralsOff = biz ? !biz.referral_enabled : false;
   const router = useRouter();
   const [userId, setUserId] = useState<string | null>(null);
   const [client, setClient] = useState<Client | null>(null);
@@ -364,9 +373,9 @@ export default function ReferralsScreen() {
 
     try {
       await Share.share({
-        title: 'PKC NetLink Referral',
+        title: `${bizName} Referral`,
         message:
-          `Join PKC NetLink!\n\n` +
+          `Join ${bizName}!\n\n` +
           `1. Download the app:\n${APP_DOWNLOAD_URL}\n\n` +
           `2. When you sign up, enter this referral code so it's linked to me:\n${referralCode}\n\n` +
           `(If you already have the app installed, opening this link instead will take you straight to signup with the code already filled in: pkcbizoft://signup?ref=${referralCode})`,
@@ -489,13 +498,13 @@ export default function ReferralsScreen() {
     );
   }, [withdrawals]);
 
-  // Rewards are withdrawn whole (PHP 250 each), never in pieces.
+  // Rewards are withdrawn whole (one reward each), never in pieces.
   const rewardUnit = useMemo(() => {
     const amounts = eligibleRewards
       .map((reward) => Number(reward.amount))
       .filter((value) => value > 0);
 
-    return amounts.length > 0 ? Math.min(...amounts) : 250;
+    return amounts.length > 0 ? Math.min(...amounts) : rewardAmount();
   }, [eligibleRewards]);
 
   const cancelWithdrawal = (withdrawal: ReferralWithdrawal) => {
@@ -538,7 +547,7 @@ export default function ReferralsScreen() {
       return 0;
     }
 
-    return Math.max(0, amount - TRANSFER_FEE);
+    return Math.max(0, amount - transferFee());
   }, [withdrawAmount]);
 
   const resetWithdrawalForm = () => {
@@ -620,10 +629,10 @@ export default function ReferralsScreen() {
       return;
     }
 
-    if (amount <= TRANSFER_FEE) {
+    if (amount <= transferFee()) {
       Alert.alert(
         'Amount Too Small',
-        `The withdrawal amount must be greater than the ₱${TRANSFER_FEE} transfer fee.`
+        `The withdrawal amount must be greater than the ₱${transferFee()} transfer fee.`
       );
       return;
     }
@@ -656,13 +665,13 @@ export default function ReferralsScreen() {
       return;
     }
 
-    const netAmount = Math.round((amount - TRANSFER_FEE) * 100) / 100;
+    const netAmount = Math.round((amount - transferFee()) * 100) / 100;
 
     Alert.alert(
       'Confirm Withdrawal',
       `Gross amount: ₱${amount.toFixed(
         2
-      )}\nTransfer fee: ₱${TRANSFER_FEE.toFixed(
+      )}\nTransfer fee: ₱${transferFee().toFixed(
         2
       )}\nNet payout: ₱${netAmount.toFixed(
         2
@@ -687,7 +696,7 @@ export default function ReferralsScreen() {
                * - only eligible rewards can be withdrawn
                * - rewards cannot be withdrawn twice
                * - the withdrawal cannot exceed available balance
-               * - the ₱5 fee is applied
+               * - the business transfer fee is applied
                */
               // The database checks the real balance, reserves the rewards
               // and applies the fee; the amounts above are only for display.
@@ -713,7 +722,7 @@ export default function ReferralsScreen() {
                 'Withdrawal Submitted',
                 `Your ₱${amount.toFixed(
                   2
-                )} referral withdrawal request was submitted to accounting.\n\nNet payout after the ₱${TRANSFER_FEE} transfer fee: ₱${netAmount.toFixed(
+                )} referral withdrawal request was submitted to accounting.\n\nNet payout after the ₱${transferFee()} transfer fee: ₱${netAmount.toFixed(
                   2
                 )}.\n\nThe request will remain pending until accounting processes it.`
               );
@@ -876,7 +885,9 @@ export default function ReferralsScreen() {
           </Text>
 
           <Text style={styles.subtitle}>
-            Earn ₱250 for every qualifying customer referral.
+            {referralsOff
+              ? `${bizName} is not running a referral program right now.`
+              : `Earn ${reward} for every qualifying customer referral.`}
           </Text>
         </View>
 
@@ -922,7 +933,7 @@ export default function ReferralsScreen() {
 
           <Text style={styles.codeDescription}>
             Share this code with someone who wants to become
-            a PKC NetLink customer.
+            a {bizName} customer.
           </Text>
 
           <TouchableOpacity
@@ -952,7 +963,7 @@ export default function ReferralsScreen() {
             <Text style={styles.codeDescription}>
               {myReferrer.installed
                 ? 'Thank you for joining through a friend. Their reward has been recorded.'
-                : 'Your friend earns ₱250 once you have subscribed to a plan and your installation is done. Nothing for you to do.'}
+                : `Your friend earns ${reward} once you have subscribed to a plan and your installation is done. Nothing for you to do.`}
             </Text>
           </View>
         ) : myReferrer?.can_enter ? (
@@ -960,7 +971,7 @@ export default function ReferralsScreen() {
             <Text style={styles.cardLabel}>WERE YOU REFERRED?</Text>
 
             <Text style={styles.referredByHint}>
-              If a friend told you about PKC NetLink, enter their code so they
+              If a friend told you about {bizName}, enter their code so they
               get their reward. They earn it once you subscribe to a plan and
               your installation is done, so add it before then. You cannot use
               the code of someone you referred.
@@ -1108,7 +1119,7 @@ export default function ReferralsScreen() {
           </TouchableOpacity>
 
           <Text style={styles.feeNotice}>
-            A ₱5 transfer fee is deducted from each withdrawal.
+            A {pesoWhole(biz?.referral_fee ?? transferFee())} transfer fee is deducted from each withdrawal.
           </Text>
         </View>
 
@@ -1190,8 +1201,8 @@ export default function ReferralsScreen() {
                       style={[styles.detailValue, installed && styles.rewardValue]}
                     >
                       {installed
-                        ? formatPeso(Number(person.reward_amount ?? 250))
-                        : '₱250 after installation'}
+                        ? formatPeso(Number(person.reward_amount ?? rewardAmount()))
+                        : `${reward} after installation`}
                     </Text>
                   </View>
                 </View>
@@ -1219,7 +1230,7 @@ export default function ReferralsScreen() {
             </Text>
 
             <Text style={styles.emptyCardText}>
-              Qualifying ₱250 rewards will appear here after
+              Qualifying {reward} rewards will appear here after
               accounting confirms the required payment.
             </Text>
           </View>
@@ -1499,7 +1510,7 @@ export default function ReferralsScreen() {
             </Text>
 
             <Text style={styles.infoText}>
-              • You earn ₱250 only after the referred first-time
+              • You earn {reward} only after the referred first-time
               customer is installed and accounting confirms the
               qualifying payment. Registering alone earns nothing.
             </Text>
@@ -1507,7 +1518,7 @@ export default function ReferralsScreen() {
             <Text style={styles.infoText}>
               • Everyone can refer, including customers who joined
               through someone else's code. Share your own code above
-              and earn ₱250 for each friend you bring in.
+              and earn {reward} for each friend you bring in.
             </Text>
 
             <Text style={styles.infoText}>
@@ -1705,7 +1716,7 @@ export default function ReferralsScreen() {
                       styles.feeValue,
                     ]}
                   >
-                    -{formatPeso(TRANSFER_FEE)}
+                    -{formatPeso(transferFee())}
                   </Text>
                 </View>
 

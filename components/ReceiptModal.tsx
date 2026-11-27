@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors, radii, shadows } from '@/constants/theme'
 import { supabase } from '@/lib/supabase'
 import { shareReceiptPdf } from '@/lib/receiptPdf'
+import { businessName } from '@/lib/business'
 
 type Receipt = {
   receipt_number: string | null
@@ -97,7 +98,7 @@ export function ReceiptModal({ paymentUuid, onClose }: { paymentUuid: string | n
     if (!receipt) return
     const forBill = receipt.kind === 'bill' && receipt.bill_id
     const text = [
-      'PKC NetLink - Payment Receipt',
+      `${businessName()} - Payment Receipt`,
       `Receipt no: ${receipt.receipt_number || '—'}`,
       `Customer: ${receipt.customer_name || '—'}`,
       `Account: ${receipt.account_id || '—'}`,
@@ -132,7 +133,7 @@ export function ReceiptModal({ paymentUuid, onClose }: { paymentUuid: string | n
             <Ionicons name="checkmark-circle" size={34} color={colors.success} />
           </View>
           <Text style={styles.title}>Payment received</Text>
-          <Text style={styles.brand}>PKC NETLINK</Text>
+          <Text style={styles.brand}>{businessName().toUpperCase()}</Text>
 
           {loading ? (
             <SkeletonRows count={3} />
