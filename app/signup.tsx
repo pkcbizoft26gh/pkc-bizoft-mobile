@@ -349,9 +349,21 @@ export default function SignupScreen() {
   // If this screen was opened via a pkcbizoft://signup?ref=CODE link
   // (only works when the app is already installed), pre-fill the
   // referral code instead of making the person type it in.
+  // Already signed in? Then the code goes in Refer & Earn's "who referred you" box instead.
   useEffect(() => {
-    if (params.ref && !referralCode) {
-      setReferralCode(String(params.ref).toUpperCase())
+    if (!params.ref) return
+    const code = String(params.ref).toUpperCase()
+    let alive = true
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!alive) return
+      if (data.session) {
+        router.replace({ pathname: '/referrals', params: { ref: code } })
+      } else if (!referralCode) {
+        setReferralCode(code)
+      }
+    })
+    return () => {
+      alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params.ref])

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { friendlyError } from '@/lib/errors'
 import { SkeletonScreen } from '@/components/Skeleton'
@@ -99,7 +99,9 @@ const rewardAmount = () => currentBusiness()?.referral_reward ?? 250;
 const pesoWhole = (v: number) => `₱${v.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
 
 // Referral shares open the website's Get the app page (not the raw APK file), which shows the code.
-const APP_DOWNLOAD_URL = 'https://bizoftph.com/download';
+const APP_DOWNLOAD_URL = 'https://bizoftph.com/download'
+// Chat apps don't make pkcbizoft:// tappable, so this https page hands over to the app.
+const APP_OPEN_URL = 'https://bizoftph.com/open-app';
 
 const PAYOUT_METHODS: PayoutMethod[] = [
   'GCash',
@@ -126,6 +128,7 @@ export default function ReferralsScreen() {
   const reward = pesoWhole(biz?.referral_reward ?? rewardAmount());
   const referralsOff = biz ? !biz.referral_enabled : false;
   const router = useRouter();
+  const params = useLocalSearchParams<{ ref?: string }>();
   const [userId, setUserId] = useState<string | null>(null);
   const [client, setClient] = useState<Client | null>(null);
 
@@ -137,6 +140,11 @@ export default function ReferralsScreen() {
   const [referred, setReferred] = useState<ReferredCustomer[]>([]);
   const [enteredCode, setEnteredCode] = useState('');
   const [savingCode, setSavingCode] = useState(false);
+
+  // Opened from a friend's referral link while already signed in: fill in their code.
+  useEffect(() => {
+    if (params.ref) setEnteredCode(String(params.ref).toUpperCase());
+  }, [params.ref]);
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -378,7 +386,8 @@ export default function ReferralsScreen() {
           `Join ${bizName}!\n\n` +
           `1. Download the app:\n${APP_DOWNLOAD_URL}?ref=${encodeURIComponent(referralCode)}\n\n` +
           `2. When you sign up, enter this referral code so it's linked to me:\n${referralCode}\n\n` +
-          `(If you already have the app installed, opening this link instead will take you straight to signup with the code already filled in: pkcbizoft://signup?ref=${referralCode})`,
+          `Already have the app? Open this link instead and the code is filled in for you:
+${APP_OPEN_URL}?ref=${encodeURIComponent(referralCode)}`,
       });
     } catch (err) {
       console.error('Share referral error:', err);
