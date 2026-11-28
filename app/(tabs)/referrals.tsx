@@ -98,8 +98,8 @@ const transferFee = () => currentBusiness()?.referral_fee ?? 5;
 const rewardAmount = () => currentBusiness()?.referral_reward ?? 250;
 const pesoWhole = (v: number) => `₱${v.toLocaleString('en-PH', { maximumFractionDigits: 2 })}`;
 
-const APP_DOWNLOAD_URL =
-  'https://github.com/pkcbizoft26gh/pkc-bizoft-mobile/releases/latest/download/app-release.apk';
+// Referral shares open the website's Get the app page (not the raw APK file), which shows the code.
+const APP_DOWNLOAD_URL = 'https://bizoftph.com/download';
 
 const PAYOUT_METHODS: PayoutMethod[] = [
   'GCash',
@@ -376,7 +376,7 @@ export default function ReferralsScreen() {
         title: `${bizName} Referral`,
         message:
           `Join ${bizName}!\n\n` +
-          `1. Download the app:\n${APP_DOWNLOAD_URL}\n\n` +
+          `1. Download the app:\n${APP_DOWNLOAD_URL}?ref=${encodeURIComponent(referralCode)}\n\n` +
           `2. When you sign up, enter this referral code so it's linked to me:\n${referralCode}\n\n` +
           `(If you already have the app installed, opening this link instead will take you straight to signup with the code already filled in: pkcbizoft://signup?ref=${referralCode})`,
       });
