@@ -58,7 +58,7 @@ export default function LoginScreen() {
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
   // Set when someone signs in with the default password an admin generated.
-  const [passwordPrompt, setPasswordPrompt] = useState<{ role: 'customer' | 'technician' } | null>(null);
+  const [passwordPrompt, setPasswordPrompt] = useState<{ role: 'customer' | 'technician' | 'collector' } | null>(null);
   const [successMessage, setSuccessMessage] = useState('');
 
   const logoAnim = useRef(new Animated.Value(0)).current;
@@ -228,7 +228,7 @@ export default function LoginScreen() {
       // --------------------------------------------------
       const role = profile.role;
 
-      if (role !== 'customer' && role !== 'technician') {
+      if (role !== 'customer' && role !== 'technician' && role !== 'collector') {
         await supabase.auth.signOut();
 
         setErrorMessage(
@@ -284,7 +284,7 @@ export default function LoginScreen() {
     }
   };
 
-  const continueAfterLogin = (role: 'customer' | 'technician') => {
+  const continueAfterLogin = (role: 'customer' | 'technician' | 'collector') => {
     setSuccessMessage('Login successful.');
 
     // Small delay so the success message can briefly appear.
@@ -292,6 +292,8 @@ export default function LoginScreen() {
       if (role === 'technician') {
         // Technician dashboard
         router.replace('/technician');
+      } else if (role === 'collector') {
+        router.replace('/collect');
       } else {
         // Customer dashboard
         router.replace('/(tabs)/customer');

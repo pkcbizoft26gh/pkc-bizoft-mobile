@@ -1,0 +1,424 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native'
+import * as ImagePicker from 'expo-image-picker'
+import { Ionicons } from '@expo/vector-icons'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { colors, radii, spacing, type } from '../../constants/theme'
+import { supabase } from '@/lib/supabase'
+import { useConnection } from '@/lib/connection'
+import { friendlyError } from '@/lib/errors'
+import { getCurrentCoords } from '@/lib/location'
+import {
+  discardCollection,
+  flushCollections,
+  keepPhoto,
+  newRef,
+  queueCollection,
+  queuedCollections,
+  type Collection,
+} from '@/lib/collectQueue'
+
+// Collector home: find the customer (search, or the unpaid list by area), take the
+// cash, photograph the signed receipt, send. Accounting checks every payment when
+// the cash is handed in; the customer gets a text right away.
+
+type OpenBill = {
+  billing_id: string
+  bill_id: string | null
+  client_id: string
+  customer_name: string | null
+  account_id: string | null
+  area: string | null
+  address: string | null
+  mobile_number: string | null
+  balance: number
+  pending: number
+  due_date: string | null
+  days_overdue: number
+  stage: string | null
+}
+
+const peso = (n: unknown) =>
+  `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+const PAYERS = ['The customer', 'Family member', 'Neighbor']
+
+export default function CollectScreen() {
+  const insets = useSafeAreaInsets()
+  const { isOnline } = useConnection()
+
+  const [bills, setBills] = useState<OpenBill[]>([])
+  const [search, setSearch] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState('')
+  const [queue, setQueue] = useState<Collection[]>([])
+
+  const [picked, setPicked] = useState<OpenBill | null>(null)
+  const [amount, setAmount] = useState('')
+  const [paidBy, setPaidBy] = useState('')
+  const [photo, setPhoto] = useState<string | null>(null)
+  const [ref, setRef] = useState('')
+  const [sending, setSending] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  const load = useCallback(async (term: string, pull = false) => {
+    if (pull) setRefreshing(true)
+    setLoadError('')
+    try {
+      const { data, error } = await supabase.rpc('collector_open_bills', { p_search: term.trim() || null, p_limit: 300 })
+      if (error) throw error
+      setBills((data || []) as OpenBill[])
+    } catch (error) {
+      setLoadError(friendlyError(error, 'Could not load the unpaid list. Pull down to try again.'))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [])
+
+  const refreshQueue = useCallback(async () => setQueue(await queuedCollections()), [])
+
+  // Search as the collector types (a short pause so each letter is not a request).
+  const firstLoad = useRef(true)
+  useEffect(() => {
+    const delay = firstLoad.current ? 0 : 350
+    firstLoad.current = false
+    const timer = setTimeout(() => void load(search), delay)
+    return () => clearTimeout(timer)
+  }, [search, load])
+
+  // Anything kept on the phone goes out as soon as there is signal again.
+  useEffect(() => {
+    void refreshQueue()
+    if (!isOnline) return
+    void flushCollections().then(async (result) => {
+      await refreshQueue()
+      if (result.sent > 0) void load(search)
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOnline])
+
+  const sections = useMemo(() => {
+    const groups = new Map<string, OpenBill[]>()
+    for (const bill of bills) {
+      const key = (bill.area || 'No area').trim()
+      groups.set(key, [...(groups.get(key) || []), bill])
+    }
+    return [...groups.entries()]
+  }, [bills])
+
+  function open(bill: OpenBill) {
+    if (Number(bill.pending) > 0) {
+      Alert.alert(
+        'Already waiting',
+        `A payment of ${peso(bill.pending)} for this bill is already waiting for Accounting. Do not collect it twice.`,
+      )
+      return
+    }
+    setPicked(bill)
+    setAmount(String(Number(bill.balance)))
+    setPaidBy('')
+    setPhoto(null)
+    setRef(newRef())
+    setFormError('')
+  }
+
+  async function takePhoto() {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync()
+      if (!permission.granted) {
+        setFormError('Allow the camera to take the receipt photo.')
+        return
+      }
+      // Camera only: a photo from the gallery could be an old one.
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 })
+      if (result.canceled || !result.assets?.[0]?.uri) return
+      setPhoto(await keepPhoto(result.assets[0].uri, ref))
+      setFormError('')
+    } catch {
+      setFormError('Could not open the camera.')
+    }
+  }
+
+  async function send() {
+    if (!picked || sending) return
+    const value = Math.round(Number(amount.replace(/,/g, '')) * 100) / 100
+    if (!Number.isFinite(value) || value <= 0) return setFormError('Enter the amount you received.')
+    if (value > Number(picked.balance)) return setFormError(`Only ${peso(picked.balance)} is owed on this bill.`)
+    if (!paidBy.trim()) return setFormError('Who paid? Pick one or type a name.')
+    if (!photo) return setFormError('Take a photo of the signed receipt first.')
+
+    setSending(true)
+    setFormError('')
+    try {
+      const coords = await getCurrentCoords()
+      const result = await queueCollection({
+        ref,
+        billingId: picked.billing_id,
+        clientId: picked.client_id,
+        billRef: picked.bill_id,
+        customerName: picked.customer_name,
+        amount: value,
+        paidBy: paidBy.trim(),
+        photo,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+        capturedAt: new Date().toISOString(),
+      })
+      await refreshQueue()
+      const name = picked.customer_name || 'The customer'
+      setPicked(null)
+      if (result.refused.length > 0) {
+        Alert.alert('Not accepted', result.refused.join('\n\n'))
+      } else if (result.offline) {
+        Alert.alert('Saved on your phone', `No signal right now. ${peso(value)} from ${name} will be sent automatically once you are back online.`)
+      } else {
+        Alert.alert('Sent', `${peso(value)} from ${name} was sent to Accounting. The customer gets a text. Hand in the cash today.`)
+      }
+      void load(search)
+    } catch (error) {
+      setFormError(friendlyError(error, 'Could not save this payment. Try again.'))
+    } finally {
+      setSending(false)
+    }
+  }
+
+  function removeRefused(item: Collection) {
+    Alert.alert(
+      'Remove from your phone?',
+      `${item.customerName || 'This payment'} (${peso(item.amount)}) was not accepted: ${item.lastError}\n\nGive the cash to Accounting and tell them why.`,
+      [
+        { text: 'Keep', style: 'cancel' },
+        { text: 'Remove', style: 'destructive', onPress: () => void discardCollection(item.ref).then(refreshQueue) },
+      ],
+    )
+  }
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + spacing.md }]}>
+      <View style={styles.header}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.eyebrow}>COLLECTOR</Text>
+          <Text style={styles.title}>Collect cash</Text>
+        </View>
+        <View style={[styles.dot, { backgroundColor: isOnline ? colors.success : colors.danger }]} />
+        <Text style={[styles.online, { color: isOnline ? colors.success : colors.danger }]}>{isOnline ? 'ONLINE' : 'OFFLINE'}</Text>
+      </View>
+
+      <View style={styles.searchBox}>
+        <Ionicons name="search" size={18} color={colors.muted} />
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Customer name, account, area or bill"
+          placeholderTextColor={colors.muted}
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+          returnKeyType="search"
+        />
+        {search ? (
+          <Pressable onPress={() => setSearch('')} hitSlop={10}>
+            <Ionicons name="close-circle" size={18} color={colors.muted} />
+          </Pressable>
+        ) : null}
+      </View>
+
+      {queue.length > 0 && (
+        <View style={styles.queueCard}>
+          <Text style={styles.queueTitle}>
+            {queue.length} payment{queue.length === 1 ? '' : 's'} on your phone, not sent yet
+          </Text>
+          {queue.map((item) => (
+            <Pressable key={item.ref} onPress={() => item.lastError && removeRefused(item)} style={styles.queueRow}>
+              <Text style={styles.queueText} numberOfLines={1}>
+                {item.customerName || 'Customer'} · {peso(item.amount)}
+              </Text>
+              <Text style={[styles.queueState, item.lastError ? { color: colors.danger } : null]}>
+                {item.lastError ? 'Not accepted (tap)' : 'Waiting for signal'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
+      <ScrollView
+        contentContainerStyle={{ paddingBottom: 120 }}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(search, true)} tintColor={colors.accent} />}
+      >
+        {loading ? (
+          <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
+        ) : loadError ? (
+          <Text style={styles.error}>{loadError}</Text>
+        ) : bills.length === 0 ? (
+          <Text style={styles.empty}>{search ? 'No unpaid bill matches that.' : 'No unpaid bills. Nice work!'}</Text>
+        ) : (
+          sections.map(([area, rows]) => (
+            <View key={area}>
+              <Text style={styles.area}>
+                {area} · {rows.length}
+              </Text>
+              {rows.map((bill) => (
+                <Pressable key={bill.billing_id} onPress={() => open(bill)} style={({ pressed }) => [styles.bill, pressed && { opacity: 0.7 }]}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.name} numberOfLines={1}>
+                      {bill.customer_name || 'Unnamed customer'}
+                    </Text>
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {[bill.account_id, bill.bill_id, bill.address].filter(Boolean).join(' · ')}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.owed}>{peso(bill.balance)}</Text>
+                    {Number(bill.pending) > 0 ? (
+                      <Text style={[styles.late, { color: colors.warning }]}>Waiting for Accounting</Text>
+                    ) : bill.days_overdue > 0 ? (
+                      <Text style={styles.late}>{bill.days_overdue} day{bill.days_overdue === 1 ? '' : 's'} late</Text>
+                    ) : (
+                      <Text style={[styles.late, { color: colors.muted }]}>Not due yet</Text>
+                    )}
+                  </View>
+                </Pressable>
+              ))}
+            </View>
+          ))
+        )}
+      </ScrollView>
+
+      <Modal visible={Boolean(picked)} transparent animationType="slide" onRequestClose={() => !sending && setPicked(null)}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.backdrop}>
+          <ScrollView style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]} keyboardShouldPersistTaps="handled">
+            <Text style={styles.sheetTitle}>{picked?.customer_name || 'Customer'}</Text>
+            <Text style={styles.meta}>
+              {[picked?.bill_id, picked?.address].filter(Boolean).join(' · ')}
+            </Text>
+            <Text style={[styles.owed, { marginTop: spacing.sm }]}>Owes {peso(picked?.balance)}</Text>
+
+            <Text style={styles.label}>Amount received (₱)</Text>
+            <TextInput style={styles.input} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
+
+            <Text style={styles.label}>Who paid?</Text>
+            <View style={styles.chips}>
+              {PAYERS.map((p) => (
+                <Pressable key={p} onPress={() => setPaidBy(p)} style={[styles.chip, paidBy === p && styles.chipOn]}>
+                  <Text style={[styles.chipText, paidBy === p && { color: colors.bg }]}>{p}</Text>
+                </Pressable>
+              ))}
+            </View>
+            <TextInput
+              style={styles.input}
+              value={paidBy}
+              onChangeText={setPaidBy}
+              placeholder="Or type a name (e.g. Maria, his wife)"
+              placeholderTextColor={colors.muted}
+              maxLength={80}
+            />
+
+            <Text style={styles.label}>Photo of the signed receipt</Text>
+            {photo ? (
+              <Pressable onPress={() => void takePhoto()}>
+                <Image source={{ uri: photo }} style={styles.photo} />
+                <Text style={styles.retake}>Tap to take it again</Text>
+              </Pressable>
+            ) : (
+              <Pressable onPress={() => void takePhoto()} style={styles.cameraBtn}>
+                <Ionicons name="camera" size={22} color={colors.accent} />
+                <Text style={styles.cameraText}>Capture proof of payment</Text>
+              </Pressable>
+            )}
+            <Text style={styles.hint}>The location and time are added automatically.</Text>
+
+            {formError ? <Text style={styles.error}>{formError}</Text> : null}
+
+            <View style={styles.actions}>
+              <Pressable onPress={() => setPicked(null)} disabled={sending} style={[styles.btn, styles.btnGhost]}>
+                <Text style={styles.btnGhostText}>Cancel</Text>
+              </Pressable>
+              <Pressable onPress={() => void send()} disabled={sending} style={[styles.btn, styles.btnMain, sending && { opacity: 0.6 }]}>
+                {sending ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.btnMainText}>Send proof</Text>}
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
+    </View>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, paddingHorizontal: spacing.lg },
+  header: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md, gap: 6 },
+  eyebrow: { ...type.eyebrow, color: colors.accent },
+  title: { ...type.title, color: colors.text },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  online: { ...type.eyebrow },
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', gap: spacing.sm, backgroundColor: colors.input,
+    borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, marginBottom: spacing.md,
+  },
+  searchInput: { flex: 1, color: colors.text, paddingVertical: 12, fontSize: 15 },
+  queueCard: {
+    backgroundColor: colors.card, borderColor: colors.warning, borderWidth: 1, borderRadius: radii.md,
+    padding: spacing.md, marginBottom: spacing.md,
+  },
+  queueTitle: { ...type.heading, color: colors.warning, marginBottom: spacing.xs },
+  queueRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, gap: spacing.sm },
+  queueText: { color: colors.text, flex: 1 },
+  queueState: { color: colors.muted, fontSize: 12 },
+  area: { ...type.eyebrow, color: colors.muted, marginTop: spacing.md, marginBottom: spacing.sm },
+  bill: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1,
+    borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.sm, gap: spacing.md,
+  },
+  name: { ...type.heading, color: colors.text },
+  meta: { ...type.caption, color: colors.muted, marginTop: 2 },
+  owed: { fontSize: 16, fontWeight: '900', color: colors.accent },
+  late: { fontSize: 12, fontWeight: '700', color: colors.danger, marginTop: 2 },
+  empty: { color: colors.muted, textAlign: 'center', marginTop: spacing.xl },
+  error: { color: colors.danger, marginTop: spacing.md },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },
+  sheet: {
+    maxHeight: '92%', backgroundColor: colors.panel, borderTopLeftRadius: radii.xl, borderTopRightRadius: radii.xl,
+    padding: spacing.lg, borderColor: colors.border, borderWidth: 1,
+  },
+  sheetTitle: { ...type.title, color: colors.text },
+  label: { ...type.eyebrow, color: colors.muted, marginTop: spacing.lg, marginBottom: spacing.sm },
+  input: {
+    backgroundColor: colors.input, color: colors.text, borderColor: colors.border, borderWidth: 1, borderRadius: radii.sm,
+    paddingHorizontal: spacing.md, paddingVertical: 12, fontSize: 16,
+  },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  chip: { borderColor: colors.border, borderWidth: 1, borderRadius: radii.round, paddingHorizontal: 14, paddingVertical: 8 },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  chipText: { color: colors.text, fontWeight: '700' },
+  cameraBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: spacing.sm, borderColor: colors.accent,
+    borderWidth: 1, borderStyle: 'dashed', borderRadius: radii.md, paddingVertical: 22, backgroundColor: colors.accentSoft,
+  },
+  cameraText: { color: colors.accent, fontWeight: '800', fontSize: 15 },
+  photo: { width: '100%', height: 220, borderRadius: radii.md, backgroundColor: colors.input },
+  retake: { ...type.caption, color: colors.muted, textAlign: 'center', marginTop: 4 },
+  hint: { ...type.caption, color: colors.muted, marginTop: spacing.sm },
+  actions: { flexDirection: 'row', gap: spacing.md, marginTop: spacing.xl, marginBottom: spacing.md },
+  btn: { flex: 1, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
+  btnGhost: { borderColor: colors.border, borderWidth: 1 },
+  btnGhostText: { color: colors.text, fontWeight: '800' },
+  btnMain: { backgroundColor: colors.accent },
+  btnMainText: { color: colors.bg, fontWeight: '900', fontSize: 15 },
+})

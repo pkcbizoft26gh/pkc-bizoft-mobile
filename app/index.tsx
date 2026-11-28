@@ -34,7 +34,7 @@ const TIMEOUT_MESSAGE = 'STARTUP_TIMEOUT';
 // Where a signed-in user belongs. This must match the redirect in login.tsx:
 // the tabs layout has no index route, so sending everyone to /(tabs) would
 // drop technicians onto the first (customer) tab.
-type Destination = '/login' | '/technician' | '/(tabs)/customer';
+type Destination = '/login' | '/technician' | '/collect' | '/(tabs)/customer';
 
 export default function Index() {
   const [checking, setChecking] = useState(true);
@@ -64,6 +64,7 @@ export default function Index() {
         if (profileError) throw profileError;
 
         if (profile?.role === 'technician') return '/technician';
+        if (profile?.role === 'collector') return '/collect';
         if (profile?.role === 'customer') return '/(tabs)/customer';
 
         // Signed in, but the account has no usable profile or role. Sign

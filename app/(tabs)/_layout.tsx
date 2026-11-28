@@ -18,6 +18,7 @@ type UserRole =
   | 'customer'
   | 'technician'
   | 'admin'
+  | 'collector'
 
 type IconName = React.ComponentProps<typeof Ionicons>['name']
 
@@ -89,6 +90,8 @@ const SCREENS: {
   { name: 'jobs', title: 'Jobs', icon: 'briefcase-outline', activeIcon: 'briefcase', roles: ['technician'] },
   { name: 'materials', title: 'Materials', icon: 'cube-outline', activeIcon: 'cube', roles: ['technician'] },
   { name: 'technician-profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person', roles: ['technician'] },
+  { name: 'collect', title: 'Collect', icon: 'cash-outline', activeIcon: 'cash', roles: ['collector'] },
+  { name: 'collections', title: 'My cash', icon: 'receipt-outline', activeIcon: 'receipt', roles: ['collector'] },
 ]
 
 // Number bubbles on tabs, keyed by tab name.
@@ -220,6 +223,7 @@ export default function TabsLayout() {
         if (
           userRole === 'customer' ||
           userRole === 'technician' ||
+          userRole === 'collector' ||
           userRole === 'admin'
         ) {
           if (mounted) {
@@ -274,6 +278,17 @@ export default function TabsLayout() {
     if (loadingRole || !role) return
     const customerOnly = ['/customer', '/requests', '/referrals', '/profile']
     const technicianOnly = ['/technician', '/jobs', '/materials', '/technician-profile']
+    const collectorOnly = ['/collect', '/collections']
+
+    // Collectors only have their two tabs.
+    if (role === 'collector') {
+      if (!collectorOnly.includes(pathname)) router.replace('/collect')
+      return
+    }
+    if (collectorOnly.includes(pathname)) {
+      router.replace(role === 'technician' ? '/technician' : '/customer')
+      return
+    }
 
     if (role === 'technician' && customerOnly.includes(pathname)) {
       router.replace('/technician')

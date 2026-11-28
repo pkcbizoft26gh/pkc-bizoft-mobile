@@ -1,0 +1,176 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { useFocusEffect, useRouter } from 'expo-router'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+
+import { colors, radii, spacing, type } from '../../constants/theme'
+import { supabase } from '@/lib/supabase'
+import { friendlyError } from '@/lib/errors'
+
+// What the collector sent in the last 7 days and where each one is. Today's total
+// is the cash to hand in to Accounting before the day ends.
+
+type Row = {
+  id: string
+  created_at: string
+  customer_name: string | null
+  bill_id: string | null
+  amount: number
+  paid_by: string | null
+  status: string | null
+  reject_reason: string | null
+  receipt_number: string | null
+}
+
+const peso = (n: unknown) =>
+  `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+
+const phDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+
+export default function CollectionsScreen() {
+  const insets = useSafeAreaInsets()
+  const router = useRouter()
+  const [rows, setRows] = useState<Row[]>([])
+  const [name, setName] = useState('')
+  const [loading, setLoading] = useState(true)
+  const [refreshing, setRefreshing] = useState(false)
+  const [error, setError] = useState('')
+
+  const load = useCallback(async (pull = false) => {
+    if (pull) setRefreshing(true)
+    setError('')
+    try {
+      const { data, error: rpcError } = await supabase.rpc('my_collections', { p_days: 7 })
+      if (rpcError) throw rpcError
+      setRows((data || []) as Row[])
+    } catch (err) {
+      setError(friendlyError(err, 'Could not load your collections. Pull down to try again.'))
+    } finally {
+      setLoading(false)
+      setRefreshing(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    void supabase.auth.getUser().then(({ data }) => {
+      const meta = (data.user?.user_metadata || {}) as { full_name?: string }
+      setName(meta.full_name || data.user?.email || '')
+    })
+  }, [])
+
+  useFocusEffect(
+    useCallback(() => {
+      void load()
+    }, [load]),
+  )
+
+  const today = useMemo(() => {
+    const day = phDay(new Date().toISOString())
+    const mine = rows.filter((r) => phDay(r.created_at) === day && !/reject/i.test(r.status || ''))
+    const waiting = mine.filter((r) => /pending/i.test(r.status || ''))
+    return {
+      count: mine.length,
+      total: mine.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+      handIn: waiting.reduce((sum, r) => sum + Number(r.amount || 0), 0),
+    }
+  }, [rows])
+
+  function signOut() {
+    Alert.alert('Sign out?', 'You will need to log in again to use the app.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Sign out',
+        style: 'destructive',
+        onPress: async () => {
+          await supabase.auth.signOut()
+          router.replace('/login')
+        },
+      },
+    ])
+  }
+
+  return (
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={{ paddingTop: insets.top + spacing.md, paddingBottom: 120, paddingHorizontal: spacing.lg }}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={colors.accent} />}
+    >
+      <Text style={styles.eyebrow}>COLLECTOR{name ? ` · ${name.toUpperCase()}` : ''}</Text>
+      <Text style={styles.title}>My collections</Text>
+
+      <View style={styles.summary}>
+        <Text style={styles.sumLabel}>TODAY</Text>
+        <Text style={styles.sumValue}>{peso(today.total)}</Text>
+        <Text style={styles.sumMeta}>
+          {today.count} payment{today.count === 1 ? '' : 's'}
+          {today.handIn > 0 ? ` · ${peso(today.handIn)} still to hand in` : today.count > 0 ? ' · all checked by Accounting' : ''}
+        </Text>
+        {today.handIn > 0 && (
+          <Text style={styles.reminder}>Hand in the cash to Accounting today. They check each payment against the cash.</Text>
+        )}
+      </View>
+
+      {loading ? (
+        <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
+      ) : error ? (
+        <Text style={styles.error}>{error}</Text>
+      ) : rows.length === 0 ? (
+        <Text style={styles.empty}>Nothing collected in the last 7 days.</Text>
+      ) : (
+        rows.map((r) => {
+          const status = String(r.status || 'Pending')
+          const color = /verif/i.test(status) ? colors.success : /reject/i.test(status) ? colors.danger : colors.warning
+          return (
+            <View key={r.id} style={styles.row}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {r.customer_name || 'Customer'}
+                </Text>
+                <Text style={styles.meta} numberOfLines={2}>
+                  {[r.bill_id, r.paid_by ? `paid by ${r.paid_by}` : null, new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </Text>
+                {r.reject_reason ? <Text style={[styles.meta, { color: colors.danger }]}>{r.reject_reason}</Text> : null}
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.amount}>{peso(r.amount)}</Text>
+                <Text style={[styles.status, { color }]}>{/verif/i.test(status) ? 'Checked' : /reject/i.test(status) ? 'Rejected' : 'Waiting'}</Text>
+              </View>
+            </View>
+          )
+        })
+      )}
+
+      <Pressable onPress={signOut} style={styles.signOut}>
+        <Text style={styles.signOutText}>Sign out</Text>
+      </Pressable>
+    </ScrollView>
+  )
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  eyebrow: { ...type.eyebrow, color: colors.accent },
+  title: { ...type.title, color: colors.text, marginBottom: spacing.md },
+  summary: {
+    backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1, borderRadius: radii.lg,
+    padding: spacing.lg, marginBottom: spacing.lg,
+  },
+  sumLabel: { ...type.eyebrow, color: colors.muted },
+  sumValue: { ...type.display, color: colors.accent, marginTop: 4 },
+  sumMeta: { color: colors.text, marginTop: 4 },
+  reminder: { ...type.caption, color: colors.warning, marginTop: spacing.sm },
+  row: {
+    flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1,
+    borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.sm,
+  },
+  name: { ...type.heading, color: colors.text },
+  meta: { ...type.caption, color: colors.muted, marginTop: 2 },
+  amount: { fontSize: 15, fontWeight: '900', color: colors.text },
+  status: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+  empty: { color: colors.muted, textAlign: 'center', marginTop: spacing.xl },
+  error: { color: colors.danger, marginTop: spacing.md },
+  signOut: { marginTop: spacing.xl, borderColor: colors.danger, borderWidth: 1, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
+  signOutText: { color: colors.danger, fontWeight: '800' },
+})
