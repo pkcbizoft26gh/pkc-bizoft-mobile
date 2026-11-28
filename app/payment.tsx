@@ -577,6 +577,7 @@ export default function PaymentScreen() {
     return requests.filter((request) => {
       const status = normalizeStatus(request.status)
       return (
+        status === 'awaiting approval' ||
         status === 'pending' ||
         status === 'processing' ||
         status === 'payment pending' ||
@@ -756,6 +757,25 @@ export default function PaymentScreen() {
       return
     }
 
+    // Installed customers only ask; Accounting approves and it starts at the next billing.
+    if (!newCustomer) {
+      if (pendingPlanRequest) {
+        Alert.alert('Request already sent', 'You already have a plan change waiting. Withdraw it first if you want a different plan.')
+        return
+      }
+      const current = plans.find((item) => item.name === client.plan_name?.trim())
+      const direction = current && plan.price < current.price ? 'downgrade' : 'upgrade'
+      Alert.alert(
+        `Request ${direction}`,
+        `Ask to switch to ${planLabel(plan.name)} at ${formatMoney(plan.price)}/month? Nothing to pay now. Once Accounting approves, the new plan starts with your next bill. A bill that is already out stays at your current plan's price.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Send request', onPress: () => void sendPlanChangeRequest(plan) },
+        ],
+      )
+      return
+    }
+
     if (!installChoice) {
       Alert.alert('Installation location', 'Choose where to install: here, or another address.')
       return
@@ -868,6 +888,33 @@ export default function PaymentScreen() {
     if (isOnline && !wasOnline.current) void loadPaymentData()
     wasOnline.current = isOnline
   }, [isOnline, loadPaymentData])
+
+  async function sendPlanChangeRequest(plan: Plan) {
+    if (!isOnline || !(await recheck())) {
+      Alert.alert('No internet connection', 'Please reconnect, then send your request again.')
+      return
+    }
+    if (!client?.id) return
+    setSubmittingRequest(true)
+    try {
+      const { error } = await supabase.rpc('request_plan_change', {
+        p_client_id: client.id,
+        p_requested_plan: plan.name,
+      })
+      if (error) throw error
+      setSelectedPlan(null)
+      await loadPaymentData()
+      Alert.alert(
+        'Request sent',
+        `Accounting will review your request for ${planLabel(plan.name)}. You will get a notification when it is approved. Your current plan stays the same until then.`,
+      )
+    } catch (error) {
+      if (isNetworkError(error)) reportNetworkFailure()
+      Alert.alert('Could not send request', error instanceof Error ? error.message : 'Please try again.')
+    } finally {
+      setSubmittingRequest(false)
+    }
+  }
 
   async function createPlanRequest(plan: Plan) {
     // A payment submission must never be attempted offline.
@@ -1433,7 +1480,10 @@ export default function PaymentScreen() {
               </Text>
 
               <View style={styles.stepList}>
-                {['Choose a plan', 'Pay and enter the details', 'Submit your application'].map((step, index) => (
+                {(newCustomer
+                  ? ['Choose a plan', 'Pay and enter the details', 'Submit your application']
+                  : ['Choose a new plan', 'Send the request (nothing to pay now)', 'It starts with your next bill once approved']
+                ).map((step, index) => (
                   <View key={step} style={styles.stepRow}>
                     <View style={styles.stepNumber}>
                       <Text style={styles.stepNumberText}>{index + 1}</Text>
@@ -1586,7 +1636,7 @@ export default function PaymentScreen() {
             })}
           </View>
 
-          {selectedPlan ? (
+          {selectedPlan && newCustomer ? (
             <View style={styles.paymentBox}>
               <View style={styles.paymentBoxHeader}>
                 <View style={styles.paymentBoxIcon}>
@@ -1673,7 +1723,7 @@ export default function PaymentScreen() {
             </View>
           ) : null}
 
-          {selectedPlan ? (
+          {selectedPlan && newCustomer ? (
             <View style={styles.paymentBox}>
               <View style={styles.paymentBoxHeader}>
                 <View style={styles.paymentBoxIcon}>
@@ -1922,21 +1972,31 @@ export default function PaymentScreen() {
             <View style={styles.scheduledChangeCard}>
               <View style={styles.scheduledChangeHeader}>
                 <Ionicons name="calendar-outline" size={20} color={colors.accent} />
-                <Text style={styles.scheduledChangeTitle}>APPLICATION UNDER REVIEW</Text>
+                <Text style={styles.scheduledChangeTitle}>
+                  {normalizeStatus(pendingPlanRequest.status) === 'scheduled'
+                    ? 'APPROVED'
+                    : normalizeStatus(pendingPlanRequest.status) === 'awaiting approval'
+                      ? 'WAITING FOR APPROVAL'
+                      : 'APPLICATION UNDER REVIEW'}
+                </Text>
               </View>
               <Text style={styles.scheduledChangePlan}>
                 {pendingPlanRequest.requested_plan || 'Plan application'}
               </Text>
               <Text style={styles.scheduledChangeText}>
-                Accounting is checking your payment. Your current plan stays active meanwhile.
+                {normalizeStatus(pendingPlanRequest.status) === 'scheduled'
+                  ? 'Your new plan starts with your next bill. Your current plan stays active until then.'
+                  : normalizeStatus(pendingPlanRequest.status) === 'awaiting approval'
+                    ? 'Accounting is reviewing your request. Nothing to pay now; your current plan stays active.'
+                    : 'Accounting is checking your payment. Your current plan stays active meanwhile.'}
               </Text>
               {pendingPlanRequest.effective_at ? (
-                <Text style={styles.scheduledChangeDate}>Effective after {formatDate(pendingPlanRequest.effective_at)}</Text>
+                <Text style={styles.scheduledChangeDate}>Starts {formatDate(pendingPlanRequest.effective_at)}</Text>
               ) : null}
               <View style={styles.scheduledActions}>
                 <Pressable onPress={() => void cancelScheduledPlan(pendingPlanRequest)} style={({ pressed }) => [styles.dangerAction, pressed && styles.pressed]}>
                   <Ionicons name="close-circle-outline" size={17} color={colors.danger} />
-                  <Text style={styles.dangerActionText}>Withdraw application</Text>
+                  <Text style={styles.dangerActionText}>{newCustomer ? 'Withdraw application' : 'Withdraw request'}</Text>
                 </Pressable>
               </View>
             </View>
@@ -1966,7 +2026,7 @@ export default function PaymentScreen() {
             )}
 
             <Text style={styles.primaryButtonText}>
-              {submittingRequest ? 'Submitting...' : 'Submit Application'}
+              {submittingRequest ? 'Submitting...' : newCustomer ? 'Submit Application' : 'Request plan change'}
             </Text>
           </Pressable>
         </GlassCard>
