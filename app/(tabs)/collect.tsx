@@ -168,8 +168,12 @@ export default function CollectScreen() {
     setFormError('')
     try {
       const coords = await getCurrentCoords()
+      const { data: session } = await supabase.auth.getSession()
+      const ownerId = session.session?.user.id
+      if (!ownerId) throw new Error('Your session ended. Sign in again before sending.')
       const result = await queueCollection({
         ref,
+        ownerId,
         billingId: picked.billing_id,
         clientId: picked.client_id,
         billRef: picked.bill_id,

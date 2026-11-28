@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { colors, radii, spacing, type } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
+import { queuedCollections } from '@/lib/collectQueue'
 
 // What the collector sent in the last 7 days and where each one is. Today's total
 // is the cash to hand in to Accounting before the day ends.
@@ -75,8 +76,14 @@ export default function CollectionsScreen() {
     }
   }, [rows])
 
-  function signOut() {
-    Alert.alert('Sign out?', 'You will need to log in again to use the app.', [
+  async function signOut() {
+    const waiting = (await queuedCollections()).length
+    Alert.alert(
+      'Sign out?',
+      waiting > 0
+        ? `${waiting} payment${waiting === 1 ? ' is' : 's are'} still on this phone, not sent. They stay here and go out when you sign in again with signal. Sign out anyway?`
+        : 'You will need to log in again to use the app.',
+      [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -86,7 +93,8 @@ export default function CollectionsScreen() {
           router.replace('/login')
         },
       },
-    ])
+      ],
+    )
   }
 
   return (
@@ -142,7 +150,7 @@ export default function CollectionsScreen() {
         })
       )}
 
-      <Pressable onPress={signOut} style={styles.signOut}>
+      <Pressable onPress={() => void signOut()} style={styles.signOut}>
         <Text style={styles.signOutText}>Sign out</Text>
       </Pressable>
     </ScrollView>

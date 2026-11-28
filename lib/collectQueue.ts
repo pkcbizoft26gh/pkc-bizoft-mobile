@@ -12,6 +12,8 @@ import { isNetworkError } from '@/lib/errors'
 
 export type Collection = {
   ref: string
+  /** The collector who took the cash. Only they can send it (a shared phone never mixes them up). */
+  ownerId: string
   billingId: string
   clientId: string
   billRef: string | null
@@ -55,8 +57,11 @@ async function write(list: Collection[]) {
   }
 }
 
+/** What the signed-in collector still has on this phone. */
 export async function queuedCollections() {
-  return read()
+  const { data } = await supabase.auth.getSession()
+  const userId = data.session?.user.id
+  return (await read()).filter((c) => c.ownerId === userId)
 }
 
 /** Shrinks the camera photo (receipts stay readable) and keeps a copy that survives until it is sent. */
@@ -121,7 +126,7 @@ export async function queueCollection(item: Collection) {
  * bill was paid meanwhile) stays with its reason until the collector removes it.
  */
 export async function flushCollections(): Promise<{ sent: number; waiting: number; offline: boolean; refused: string[] }> {
-  if (flushing) return { sent: 0, waiting: (await read()).length, offline: false, refused: [] }
+  if (flushing) return { sent: 0, waiting: (await queuedCollections()).length, offline: false, refused: [] }
   flushing = true
   let sent = 0
   let offline = false
@@ -132,7 +137,7 @@ export async function flushCollections(): Promise<{ sent: number; waiting: numbe
     let list = await read()
     if (!userId) return { sent: 0, waiting: list.length, offline: false, refused }
 
-    for (const item of [...list]) {
+    for (const item of list.filter((c) => c.ownerId === userId)) {
       try {
         await sendOne(item, userId)
         list = list.filter((c) => c.ref !== item.ref)
@@ -153,7 +158,7 @@ export async function flushCollections(): Promise<{ sent: number; waiting: numbe
         await write(list)
       }
     }
-    return { sent, waiting: list.length, offline, refused }
+    return { sent, waiting: list.filter((c) => c.ownerId === userId).length, offline, refused }
   } finally {
     flushing = false
   }
