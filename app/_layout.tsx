@@ -466,7 +466,7 @@ function RootNavigator() {
             },
           ]}
         >
-          <Text style={styles.brandName}>{APP_NAME}</Text>
+          <Text style={styles.brandName}>{APP_NAME.toUpperCase()}</Text>
         </Animated.View>
 
         <Animated.View

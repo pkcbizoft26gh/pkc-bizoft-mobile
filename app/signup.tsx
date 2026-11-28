@@ -903,7 +903,7 @@ export default function SignupScreen() {
             resizeMode="contain"
           />
 
-          <Text style={styles.brand}>{APP_NAME}</Text>
+          <Text style={styles.brand}>{APP_NAME.toUpperCase()}</Text>
           <Text style={styles.tagline}>CREATE YOUR ACCOUNT</Text>
         </Animated.View>
 

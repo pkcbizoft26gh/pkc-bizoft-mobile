@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 
-// One app for every business on BIZOFT. Before sign-in the app is "BIZOFT"; after
+// One app for every business on BIZOFT. The app itself is PKC NetLink (powered by BIZOFT); after
 // sign-in, customer-facing text uses the person's own business (my_business()):
 // its name and its referral rules. Cached for the session and refreshed on sign-in.
 
-export const APP_NAME = 'BIZOFT'
+export const APP_NAME = 'PKC NetLink'
 
 export type Business = {
   id: string

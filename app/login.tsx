@@ -464,7 +464,7 @@ export default function LoginScreen() {
               />
             </View>
 
-            <Text style={styles.brand}>{APP_NAME}</Text>
+            <Text style={styles.brand}>{APP_NAME.toUpperCase()}</Text>
 
             <Text style={styles.tagline}>
               POWERED BY BIZOFT
