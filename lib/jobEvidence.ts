@@ -13,15 +13,24 @@ export type Stroke = { x: number; y: number }[]
 
 const BUCKET = 'client-media'
 
-/** Opens the camera (or gallery as a fallback) and returns the chosen photo. */
-export async function takePhoto(): Promise<{ uri: string; name: string } | null> {
-  const camera = await ImagePicker.requestCameraPermissionsAsync()
+// Photos picked from the gallery (not taken just now). They may be old, so their
+// file name says "gallery" and staff see a "from gallery" label on the web.
+const galleryUris = new Set<string>()
+
+/**
+ * Opens the camera, or the gallery when `source` is 'gallery' (or the camera is
+ * not allowed), and returns the chosen photo.
+ */
+export async function takePhoto(source: 'camera' | 'gallery' = 'camera'): Promise<{ uri: string; name: string; fromGallery: boolean } | null> {
+  const camera = source === 'camera' ? await ImagePicker.requestCameraPermissionsAsync() : { granted: false }
   const result = camera.granted
     ? await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.6 })
     : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.6 })
   if (result.canceled || !result.assets?.[0]?.uri) return null
   const asset = result.assets[0]
-  return { uri: asset.uri, name: asset.fileName || `photo-${Date.now()}.jpg` }
+  const fromGallery = !camera.granted
+  if (fromGallery) galleryUris.add(asset.uri)
+  return { uri: asset.uri, name: asset.fileName || `photo-${Date.now()}.jpg`, fromGallery }
 }
 
 async function record(clientId: string, repairId: string, type: EvidenceType, path: string) {
@@ -31,7 +40,7 @@ async function record(clientId: string, repairId: string, type: EvidenceType, pa
 
 export async function uploadJobPhoto(clientId: string, repairId: string, type: 'before' | 'after', uri: string) {
   const bytes = await photoBytes(uri)
-  const path = `jobs/${clientId}/${repairId}/${type}-${Date.now()}.jpg`
+  const path = `jobs/${clientId}/${repairId}/${type}-${galleryUris.has(uri) ? 'gallery-' : ''}${Date.now()}.jpg`
   const { error } = await supabase.storage.from(BUCKET).upload(path, bytes, { contentType: 'image/jpeg', upsert: false })
   if (error) throw error
   await record(clientId, repairId, type, path)

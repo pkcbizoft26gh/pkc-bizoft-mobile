@@ -796,13 +796,21 @@ export default function JobsScreen() {
     }
   }
 
-  async function pick(setter: (uri: string | null) => void) {
-    try {
-      const photo = await takePhoto()
-      if (photo) setter(photo.uri)
-    } catch {
-      Alert.alert('Camera unavailable', 'Allow camera or photo access and try again.')
+  // Before/after photos: take one now, or choose one already on the phone.
+  function pick(setter: (uri: string | null) => void) {
+    const run = async (source: 'camera' | 'gallery') => {
+      try {
+        const photo = await takePhoto(source)
+        if (photo) setter(photo.uri)
+      } catch {
+        Alert.alert('Photo unavailable', 'Allow camera or photo access and try again.')
+      }
     }
+    Alert.alert('Add photo', 'Take a new photo or choose one from your gallery.', [
+      { text: 'Take photo', onPress: () => void run('camera') },
+      { text: 'Choose from gallery', onPress: () => void run('gallery') },
+      { text: 'Cancel', style: 'cancel' },
+    ])
   }
 
   // Orders my unfinished stops nearest-next (starting from where I am), shows
