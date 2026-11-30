@@ -106,6 +106,9 @@ export default function TabsLayout() {
     useState<UserRole | null>(null)
 
   const [tourUserId, setTourUserId] = useState<string | null>(null)
+  // Technician who can also take cash (admin ticked "Can collect" on the web Users page):
+  // same account, Collect and My cash tabs next to their technician tabs.
+  const [canCollect, setCanCollect] = useState(false)
 
   const [loadingRole, setLoadingRole] =
     useState(true)
@@ -226,6 +229,14 @@ export default function TabsLayout() {
           userRole === 'collector' ||
           userRole === 'admin'
         ) {
+          if (userRole === 'technician') {
+            const { data: membership } = await supabase
+              .from('tenant_users')
+              .select('can_collect')
+              .eq('user_id', user.id)
+              .maybeSingle()
+            if (mounted) setCanCollect(Boolean(membership?.can_collect))
+          }
           if (mounted) {
             setRole(userRole)
           }
@@ -286,6 +297,7 @@ export default function TabsLayout() {
       return
     }
     if (collectorOnly.includes(pathname)) {
+      if (role === 'technician' && canCollect) return
       router.replace(role === 'technician' ? '/technician' : '/customer')
       return
     }
@@ -295,7 +307,7 @@ export default function TabsLayout() {
     } else if (role === 'customer' && technicianOnly.includes(pathname)) {
       router.replace('/customer')
     }
-  }, [role, loadingRole, pathname, router])
+  }, [role, loadingRole, pathname, router, canCollect])
 
   /*
    * Admin/accounting users intentionally do not
@@ -338,7 +350,8 @@ export default function TabsLayout() {
         },
 
         tabBarLabelStyle: {
-          fontSize: 12,
+          // Six tabs (technician who also collects) need slightly smaller labels.
+          fontSize: role === 'technician' && canCollect ? 10 : 12,
           fontWeight: '800',
           letterSpacing: 0.4,
         },
@@ -350,7 +363,9 @@ export default function TabsLayout() {
           name={screen.name}
           options={{
             href:
-              !loadingRole && role && screen.roles.includes(role)
+              !loadingRole &&
+              role &&
+              (screen.roles.includes(role) || (role === 'technician' && canCollect && screen.roles.includes('collector')))
                 ? (`/${screen.name}` as any)
                 : null,
 
