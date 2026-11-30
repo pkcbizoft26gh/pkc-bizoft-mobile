@@ -11,6 +11,8 @@ import { uploadJobPhoto, uploadSignature, type Stroke } from '@/lib/jobEvidence'
 // counts truck stock twice.
 
 export type TruckUse = { itemId: string; qty: number }
+/** Taken straight from the store while finishing (Inventory did not release it for the job). */
+export type StoreUse = { itemId: string; qty: number }
 
 export type CompletionPayload = {
   jobId: string
@@ -27,6 +29,8 @@ export type CompletionPayload = {
   truckUse: TruckUse[]
   /** Materials taken from the store for this job: item id -> amount used. */
   jobUsed?: Record<string, number>
+  /** Extra materials added from the store while finishing; all of it counts as used. */
+  storeUse?: StoreUse[]
 }
 
 export type Progress = {
@@ -37,6 +41,8 @@ export type Progress = {
   jobUsed?: boolean
   /** Truck lines already recorded (by item id). */
   truck?: Record<string, boolean>
+  /** Store lines already taken (by item id). */
+  store?: Record<string, boolean>
 }
 
 type QueueTask = {
@@ -103,9 +109,26 @@ export async function submitCompletion(
     mark({ signature: true })
   }
 
-  // What was used of the materials taken for this job; declared before the job closes.
-  if (payload.jobUsed && !progress.jobUsed) {
-    const lines = Object.entries(payload.jobUsed).map(([item_id, qty]) => ({ item_id, qty }))
+  // Extra materials from the store: taken for this (still open) job, which deducts the store stock.
+  for (const line of payload.storeUse ?? []) {
+    if (progress.store?.[line.itemId] || line.qty <= 0) continue
+    const { error } = await supabase.from('inventory_movements').insert({
+      item_id: line.itemId,
+      movement_type: 'installation_use',
+      quantity_change: -line.qty,
+      repair_id: payload.jobId,
+      notes: 'Added by technician when finishing the job',
+    })
+    if (error) throw error
+    mark({ store: { ...(progress.store ?? {}), [line.itemId]: true } })
+  }
+
+  // What was used of the materials taken for this job (store extras count as fully used);
+  // declared before the job closes.
+  const used: Record<string, number> = { ...(payload.jobUsed ?? {}) }
+  for (const line of payload.storeUse ?? []) used[line.itemId] = (used[line.itemId] ?? 0) + line.qty
+  if (Object.keys(used).length > 0 && !progress.jobUsed) {
+    const lines = Object.entries(used).map(([item_id, qty]) => ({ item_id, qty }))
     const { error } = await supabase.rpc('declare_job_materials_used', {
       p_repair: payload.jobId,
       p_backbone: null,

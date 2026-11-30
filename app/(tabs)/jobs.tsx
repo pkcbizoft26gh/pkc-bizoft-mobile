@@ -33,6 +33,7 @@ import { flushQueue, queueCompletion, queuedCount, submitCompletion, type Comple
 import { fetchTruckStock, type TruckItem } from '@/lib/truck'
 import { fetchJobMaterialLines, fmtQty, type MaterialLine } from '@/lib/jobMaterials'
 import { UsedMaterialsEditor } from '@/components/JobMaterialsSheet'
+import { StoreItemPicker } from '@/components/StoreItemPicker'
 import { colors } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 import { Alert } from '@/components/AppAlert'
@@ -168,6 +169,9 @@ export default function JobsScreen() {
   const [queued, setQueued] = useState(0)
   const [truckItems, setTruckItems] = useState<TruckItem[]>([])
   const [truckUsed, setTruckUsed] = useState<Record<string, number>>({})
+  // Extra materials taken from the store while finishing (not released for the job).
+  const [storeUse, setStoreUse] = useState<{ itemId: string; name: string; unit: string | null; max: number; qty: number }[]>([])
+  const [storePicker, setStorePicker] = useState(false)
   // Materials taken from the store for this job: the technician says how much was used.
   const [jobLines, setJobLines] = useState<MaterialLine[]>([])
   const [jobUsed, setJobUsed] = useState<Record<string, number>>({})
@@ -645,6 +649,7 @@ export default function JobsScreen() {
       truckUse: Object.entries(truckUsed)
         .filter(([, qty]) => qty > 0)
         .map(([itemId, qty]) => ({ itemId, qty })),
+      storeUse: storeUse.filter((line) => line.qty > 0).map(({ itemId, qty }) => ({ itemId, qty })),
     }
     // Kept per job, so a retry never uploads the same photo twice.
     const progress = progressRef.current[completing.id] ?? (progressRef.current[completing.id] = {})
@@ -658,6 +663,7 @@ export default function JobsScreen() {
       setSignature([])
       setRemoteSign(false)
       setTruckUsed({})
+      setStoreUse([])
       setJobLines([])
       setJobUsed({})
     }
@@ -706,7 +712,7 @@ export default function JobsScreen() {
     } finally {
       setWorkingId(null)
     }
-  }, [completing, resolutionText, beforePhoto, afterPhoto, ticks, serialSaved, signature, remoteSign, truckUsed, jobLines, jobUsed, loadJobs])
+  }, [completing, resolutionText, beforePhoto, afterPhoto, ticks, serialSaved, signature, remoteSign, truckUsed, storeUse, jobLines, jobUsed, loadJobs])
 
   // The customer has not signed yet and the technician wants the job back open.
   const takeBackSignature = useCallback(async (job: Job) => {
@@ -1730,6 +1736,64 @@ export default function JobsScreen() {
                     </View>
                   )
                 })}
+              </>
+            ) : null}
+
+            {/* Materials Inventory did not release for this job: take them from the store now.
+                Not offered once this job's materials were already settled (returned). */}
+            {!jobLines.some((line) => line.return_done) ? (
+              <>
+                <Text style={styles.evidenceLabel}>OTHER MATERIALS FROM THE STORE</Text>
+                {storeUse.map((line) => (
+                  <View key={line.itemId} style={styles.checkRow}>
+                    <Text style={[styles.checkText, { color: colors.text }]} numberOfLines={1}>
+                      {line.name} <Text style={{ color: colors.muted }}>({line.max} {line.unit || ''} in store)</Text>
+                    </Text>
+                    <Pressable
+                      onPress={() =>
+                        setStoreUse((prev) =>
+                          prev
+                            .map((x) => (x.itemId === line.itemId ? { ...x, qty: x.qty - 1 } : x))
+                            .filter((x) => x.qty > 0),
+                        )
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use one less ${line.name}`}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="remove" size={18} color={colors.accent} />
+                    </Pressable>
+                    <Text style={styles.stepValue}>{line.qty}</Text>
+                    <Pressable
+                      onPress={() =>
+                        setStoreUse((prev) =>
+                          prev.map((x) => (x.itemId === line.itemId ? { ...x, qty: Math.min(x.max, x.qty + 1) } : x)),
+                        )
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use one more ${line.name}`}
+                      style={styles.stepBtn}
+                    >
+                      <Ionicons name="add" size={18} color={colors.accent} />
+                    </Pressable>
+                  </View>
+                ))}
+                <Pressable onPress={() => setStorePicker(true)} accessibilityRole="button" style={styles.checkRow}>
+                  <Ionicons name="add-circle-outline" size={18} color={colors.accent} />
+                  <Text style={[styles.checkText, { color: colors.accent }]}>Add item from the store</Text>
+                </Pressable>
+                <StoreItemPicker
+                  visible={storePicker}
+                  onClose={() => setStorePicker(false)}
+                  onPick={(item) => {
+                    setStorePicker(false)
+                    setStoreUse((prev) =>
+                      prev.some((x) => x.itemId === item.id)
+                        ? prev
+                        : [...prev, { itemId: item.id, name: item.name, unit: item.unit, max: Number(item.quantity_on_hand), qty: 1 }],
+                    )
+                  }}
+                />
               </>
             ) : null}
 
