@@ -7,6 +7,7 @@ import { colors, radii, spacing, type } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
+import { StaffReferralCard } from '@/components/StaffReferralCard'
 
 // What the collector sent in the last 7 days and where each one is, plus the cash
 // they hold that is not remitted yet. "Remit" hands all of it to Accounting as one
@@ -247,6 +248,10 @@ ${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent
           )
         })
       )}
+
+      <View style={{ marginTop: spacing.lg }}>
+        <StaffReferralCard />
+      </View>
 
       <Pressable onPress={() => void signOut()} style={styles.signOut}>
         <Text style={styles.signOutText}>Sign out</Text>

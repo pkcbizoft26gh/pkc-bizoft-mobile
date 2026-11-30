@@ -17,6 +17,7 @@ import { router } from 'expo-router'
 import { supabase } from '@/lib/supabase'
 import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
+import { StaffReferralCard } from '@/components/StaffReferralCard'
 import { BiometricToggle } from '@/components/BiometricToggle'
 import { PasswordCard } from '@/components/ChangePasswordModal'
 import { APP_NAME, useBusiness } from '@/lib/business'
@@ -602,6 +603,7 @@ export default function TechnicianProfileScreen() {
           </View>
         </GlassCard>
 
+        <StaffReferralCard />
         <PasswordCard email={email} />
         <BiometricToggle />
         <HelpAndLegal />
