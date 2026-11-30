@@ -20,7 +20,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, radii, spacing, type } from '../../constants/theme'
 import AsyncStorage from '@react-native-async-storage/async-storage'
-import { supabase } from '@/lib/supabase'
+import { OFFLINE_CUSTOMER_LIST_KEY, supabase } from '@/lib/supabase'
 import { useConnection } from '@/lib/connection'
 import { friendlyError } from '@/lib/errors'
 import { getCurrentCoords } from '@/lib/location'
@@ -60,15 +60,19 @@ const peso = (n: unknown) =>
 const PAYERS = ['The customer', 'Family member', 'Neighbor']
 
 // The full unpaid list, saved each time it loads with signal, so a collector with
-// no mobile data can still find the customer. Kept per signed-in collector.
-const LIST_KEY = 'collect-bills:v1'
+// no mobile data can still find the customer. Kept per signed-in collector, only
+// the fields needed to find and collect (no mobile numbers), for 3 days at most,
+// and removed at sign-out (lib/supabase.ts).
+const LIST_KEY = OFFLINE_CUSTOMER_LIST_KEY
+const LIST_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000
 type SavedList = { userId: string; at: string; bills: OpenBill[] }
 
 async function saveList(bills: OpenBill[]) {
   const { data } = await supabase.auth.getSession()
   const userId = data.session?.user.id
   if (!userId) return
-  await AsyncStorage.setItem(LIST_KEY, JSON.stringify({ userId, at: new Date().toISOString(), bills } satisfies SavedList)).catch(() => {})
+  const slim = bills.map((bill) => ({ ...bill, mobile_number: null }))
+  await AsyncStorage.setItem(LIST_KEY, JSON.stringify({ userId, at: new Date().toISOString(), bills: slim } satisfies SavedList)).catch(() => {})
 }
 
 async function savedList(): Promise<SavedList | null> {
@@ -77,7 +81,12 @@ async function savedList(): Promise<SavedList | null> {
   if (!raw) return null
   try {
     const list = JSON.parse(raw) as SavedList
-    return list.userId === data.session?.user.id ? list : null
+    const fresh = Date.now() - new Date(list.at).getTime() < LIST_MAX_AGE_MS
+    if (list.userId !== data.session?.user.id || !fresh) {
+      await AsyncStorage.removeItem(LIST_KEY).catch(() => {})
+      return null
+    }
+    return list
   } catch {
     return null
   }

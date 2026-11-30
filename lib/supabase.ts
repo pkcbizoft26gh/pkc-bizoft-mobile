@@ -23,3 +23,10 @@ export const supabase = createClient(supabaseUrl, supabaseKey, {
     headers: { 'Cache-Control': 'no-cache, no-store', Pragma: 'no-cache' },
   },
 })
+
+// Customer data a collector saves for offline use goes away at every sign-out,
+// whichever screen signed them out.
+export const OFFLINE_CUSTOMER_LIST_KEY = 'collect-bills:v1'
+supabase.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT') void AsyncStorage.removeItem(OFFLINE_CUSTOMER_LIST_KEY).catch(() => {})
+})
