@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { colors, radii, spacing, type } from '../../constants/theme'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { supabase } from '@/lib/supabase'
 import { useConnection } from '@/lib/connection'
 import { friendlyError } from '@/lib/errors'
@@ -58,6 +59,37 @@ const peso = (n: unknown) =>
 
 const PAYERS = ['The customer', 'Family member', 'Neighbor']
 
+// The full unpaid list, saved each time it loads with signal, so a collector with
+// no mobile data can still find the customer. Kept per signed-in collector.
+const LIST_KEY = 'collect-bills:v1'
+type SavedList = { userId: string; at: string; bills: OpenBill[] }
+
+async function saveList(bills: OpenBill[]) {
+  const { data } = await supabase.auth.getSession()
+  const userId = data.session?.user.id
+  if (!userId) return
+  await AsyncStorage.setItem(LIST_KEY, JSON.stringify({ userId, at: new Date().toISOString(), bills } satisfies SavedList)).catch(() => {})
+}
+
+async function savedList(): Promise<SavedList | null> {
+  const { data } = await supabase.auth.getSession()
+  const raw = await AsyncStorage.getItem(LIST_KEY).catch(() => null)
+  if (!raw) return null
+  try {
+    const list = JSON.parse(raw) as SavedList
+    return list.userId === data.session?.user.id ? list : null
+  } catch {
+    return null
+  }
+}
+
+function matches(bill: OpenBill, term: string) {
+  const t = term.trim().toLowerCase()
+  if (!t) return true
+  return [bill.customer_name, bill.account_id, bill.area, bill.address, bill.bill_id, bill.mobile_number]
+    .some((v) => String(v || '').toLowerCase().includes(t))
+}
+
 export default function CollectScreen() {
   const insets = useSafeAreaInsets()
   const { isOnline } = useConnection()
@@ -68,6 +100,8 @@ export default function CollectScreen() {
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState('')
   const [queue, setQueue] = useState<Collection[]>([])
+  // When the list shown is the copy saved on the phone (no signal): when it was saved.
+  const [savedAt, setSavedAt] = useState<string | null>(null)
 
   const [picked, setPicked] = useState<OpenBill | null>(null)
   const [amount, setAmount] = useState('')
@@ -83,9 +117,19 @@ export default function CollectScreen() {
     try {
       const { data, error } = await supabase.rpc('collector_open_bills', { p_search: term.trim() || null, p_limit: 300 })
       if (error) throw error
-      setBills((data || []) as OpenBill[])
+      const rows = (data || []) as OpenBill[]
+      setBills(rows)
+      setSavedAt(null)
+      if (!term.trim()) void saveList(rows)
     } catch (error) {
-      setLoadError(friendlyError(error, 'Could not load the unpaid list. Pull down to try again.'))
+      // No signal: search the copy saved on the phone instead.
+      const saved = await savedList()
+      if (saved) {
+        setBills(saved.bills.filter((bill) => matches(bill, term)))
+        setSavedAt(saved.at)
+      } else {
+        setLoadError(friendlyError(error, 'Could not load the unpaid list. Pull down to try again.'))
+      }
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -124,6 +168,15 @@ export default function CollectScreen() {
   }, [bills])
 
   function open(bill: OpenBill) {
+    // Offline, the saved list doesn't know about cash already kept on this phone.
+    const onPhone = queue.find((item) => item.billingId === bill.billing_id)
+    if (onPhone) {
+      Alert.alert(
+        'Already collected',
+        `You already collected ${peso(onPhone.amount)} for this bill. It is saved on your phone and sends when you have signal. Do not collect it twice.`,
+      )
+      return
+    }
     if (Number(bill.pending) > 0) {
       Alert.alert(
         'Already waiting',
@@ -224,6 +277,13 @@ export default function CollectScreen() {
         <View style={[styles.dot, { backgroundColor: isOnline ? colors.success : colors.danger }]} />
         <Text style={[styles.online, { color: isOnline ? colors.success : colors.danger }]}>{isOnline ? 'ONLINE' : 'OFFLINE'}</Text>
       </View>
+
+      {savedAt ? (
+        <Text style={styles.savedNote}>
+          📴 No signal. Showing the list saved at{' '}
+          {new Date(savedAt).toLocaleString('en-PH', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}. Payments you take now send when you have signal.
+        </Text>
+      ) : null}
 
       <View style={styles.searchBox}>
         <Ionicons name="search" size={18} color={colors.muted} />
@@ -377,6 +437,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, marginBottom: spacing.md,
   },
   searchInput: { flex: 1, color: colors.text, paddingVertical: 12, fontSize: 15 },
+  savedNote: {
+    color: colors.warning,
+    fontSize: 12,
+    marginBottom: spacing.sm,
+    lineHeight: 17,
+  },
   queueCard: {
     backgroundColor: colors.card, borderColor: colors.warning, borderWidth: 1, borderRadius: radii.md,
     padding: spacing.md, marginBottom: spacing.md,
