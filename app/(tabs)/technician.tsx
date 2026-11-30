@@ -17,6 +17,7 @@ import { useFocusEffect, useRouter } from 'expo-router'
 
 import { colors, radii } from '../../constants/theme'
 import { GlassCard } from '../../components/GlassCard'
+import { AttendanceCard } from '@/components/AttendanceCard'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { reportError } from '@/lib/errorReporter'
@@ -294,6 +295,8 @@ export default function TechnicianDashboard() {
             </View>
           </GlassCard>
         ) : null}
+
+        <AttendanceCard />
 
         {/* NEXT JOB */}
 

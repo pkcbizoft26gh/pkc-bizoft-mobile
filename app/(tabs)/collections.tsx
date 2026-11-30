@@ -8,6 +8,7 @@ import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
 import { StaffReferralCard } from '@/components/StaffReferralCard'
+import { AttendanceCard } from '@/components/AttendanceCard'
 
 // What the collector sent in the last 7 days and where each one is, plus the cash
 // they hold that is not remitted yet. "Remit" hands all of it to Accounting as one
@@ -159,6 +160,10 @@ ${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent
     >
       <Text style={styles.eyebrow}>COLLECTOR{name ? ` · ${name.toUpperCase()}` : ''}</Text>
       <Text style={styles.title}>My collections</Text>
+
+      <View style={{ marginBottom: spacing.lg }}>
+        <AttendanceCard />
+      </View>
 
       <View style={styles.summary}>
         <Text style={styles.sumLabel}>TODAY</Text>
