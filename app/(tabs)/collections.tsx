@@ -8,8 +8,19 @@ import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
 
-// What the collector sent in the last 7 days and where each one is. Today's total
-// is the cash to hand in to Accounting before the day ends.
+// What the collector sent in the last 7 days and where each one is, plus the cash
+// they hold that is not remitted yet. "Remit" hands all of it to Accounting as one
+// remittance; Accounting counts it and marks it received (or short).
+
+type Remittance = {
+  id: string
+  amount: number
+  payments: number
+  status: 'submitted' | 'received' | 'short'
+  received_amount: number | null
+  note: string | null
+  created_at: string
+}
 
 type Row = {
   id: string
@@ -36,14 +47,28 @@ export default function CollectionsScreen() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
+  const [unremitted, setUnremitted] = useState({ payments: 0, amount: 0 })
+  const [remits, setRemits] = useState<Remittance[]>([])
+  const [remitting, setRemitting] = useState(false)
 
   const load = useCallback(async (pull = false) => {
     if (pull) setRefreshing(true)
     setError('')
     try {
-      const { data, error: rpcError } = await supabase.rpc('my_collections', { p_days: 7 })
+      const [{ data, error: rpcError }, { data: held }, { data: history }] = await Promise.all([
+        supabase.rpc('my_collections', { p_days: 7 }),
+        supabase.rpc('my_unremitted'),
+        supabase
+          .from('collector_remittances')
+          .select('id, amount, payments, status, received_amount, note, created_at')
+          .order('created_at', { ascending: false })
+          .limit(10),
+      ])
       if (rpcError) throw rpcError
       setRows((data || []) as Row[])
+      const h = (Array.isArray(held) ? held[0] : held) as { payments?: number; amount?: number } | null
+      setUnremitted({ payments: Number(h?.payments || 0), amount: Number(h?.amount || 0) })
+      setRemits((history || []) as Remittance[])
     } catch (err) {
       setError(friendlyError(err, 'Could not load your collections. Pull down to try again.'))
     } finally {
@@ -68,13 +93,41 @@ export default function CollectionsScreen() {
   const today = useMemo(() => {
     const day = phDay(new Date().toISOString())
     const mine = rows.filter((r) => phDay(r.created_at) === day && !/reject/i.test(r.status || ''))
-    const waiting = mine.filter((r) => /pending/i.test(r.status || ''))
     return {
       count: mine.length,
       total: mine.reduce((sum, r) => sum + Number(r.amount || 0), 0),
-      handIn: waiting.reduce((sum, r) => sum + Number(r.amount || 0), 0),
     }
   }, [rows])
+
+  async function remit() {
+    const unsent = (await queuedCollections()).length
+    Alert.alert(
+      `Remit ${peso(unremitted.amount)}?`,
+      `Hand ${peso(unremitted.amount)} cash (${unremitted.payments} payment${unremitted.payments === 1 ? '' : 's'}) to Accounting now. They count it and confirm.` +
+        (unsent > 0 ? `
+
+${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent, so not included. Remit those later.` : ''),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Remit',
+          onPress: async () => {
+            setRemitting(true)
+            try {
+              const { error: rpcError } = await supabase.rpc('collector_remit')
+              if (rpcError) throw rpcError
+              await load()
+              Alert.alert('Remitted', 'Give the cash to Accounting. You will see "Received" here once they count it.')
+            } catch (err) {
+              Alert.alert('Could not remit', friendlyError(err, 'Please try again.'))
+            } finally {
+              setRemitting(false)
+            }
+          },
+        },
+      ],
+    )
+  }
 
   async function signOut() {
     const waiting = (await queuedCollections()).length
@@ -111,12 +164,57 @@ export default function CollectionsScreen() {
         <Text style={styles.sumValue}>{peso(today.total)}</Text>
         <Text style={styles.sumMeta}>
           {today.count} payment{today.count === 1 ? '' : 's'}
-          {today.handIn > 0 ? ` · ${peso(today.handIn)} still to hand in` : today.count > 0 ? ' · all checked by Accounting' : ''}
         </Text>
-        {today.handIn > 0 && (
-          <Text style={styles.reminder}>Hand in the cash to Accounting today. They check each payment against the cash.</Text>
+        <View style={styles.divider} />
+        <Text style={styles.sumLabel}>NOT YET REMITTED</Text>
+        <Text style={[styles.sumValue, { color: unremitted.amount > 0 ? colors.warning : colors.success }]}>{peso(unremitted.amount)}</Text>
+        {unremitted.amount > 0 ? (
+          <>
+            <Text style={styles.reminder}>
+              {unremitted.payments} payment{unremitted.payments === 1 ? '' : 's'}. Hand the cash to Accounting today and press Remit.
+            </Text>
+            <Pressable
+              onPress={() => void remit()}
+              disabled={remitting}
+              style={[styles.remitBtn, remitting && { opacity: 0.6 }]}
+              accessibilityRole="button"
+            >
+              <Text style={styles.remitText}>{remitting ? 'Remitting…' : `Remit ${peso(unremitted.amount)} to Accounting`}</Text>
+            </Pressable>
+          </>
+        ) : (
+          <Text style={styles.sumMeta}>All your cash is remitted.</Text>
         )}
       </View>
+
+      {remits.length > 0 && (
+        <>
+          <Text style={styles.section}>REMITTANCES</Text>
+          {remits.map((r) => {
+            const label =
+              r.status === 'received'
+                ? 'Received ✓'
+                : r.status === 'short'
+                  ? `Short — received ${peso(r.received_amount)}`
+                  : 'Waiting for Accounting'
+            const color = r.status === 'received' ? colors.success : r.status === 'short' ? colors.danger : colors.warning
+            return (
+              <View key={r.id} style={styles.row}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name}>{peso(r.amount)}</Text>
+                  <Text style={styles.meta}>
+                    {new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })} · {r.payments} payment
+                    {r.payments === 1 ? '' : 's'}
+                  </Text>
+                  {r.note ? <Text style={[styles.meta, { color: colors.danger }]}>{r.note}</Text> : null}
+                </View>
+                <Text style={[styles.status, { color }]}>{label}</Text>
+              </View>
+            )
+          })}
+          <Text style={styles.section}>PAYMENTS (LAST 7 DAYS)</Text>
+        </>
+      )}
 
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
@@ -169,6 +267,10 @@ const styles = StyleSheet.create({
   sumValue: { ...type.display, color: colors.accent, marginTop: 4 },
   sumMeta: { color: colors.text, marginTop: 4 },
   reminder: { ...type.caption, color: colors.warning, marginTop: spacing.sm },
+  divider: { height: 1, backgroundColor: colors.line, marginVertical: spacing.md },
+  remitBtn: { marginTop: spacing.md, backgroundColor: colors.accent, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
+  remitText: { color: colors.bg, fontWeight: '900' },
+  section: { ...type.eyebrow, color: colors.muted, marginTop: spacing.md, marginBottom: spacing.sm },
   row: {
     flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1,
     borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.sm,
