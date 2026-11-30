@@ -4,6 +4,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { APP_NAME } from '@/lib/business'
+import { cachedRole, rememberRole } from '@/lib/roleCache'
 
 function withTimeout<T>(
   promise: Promise<T>,
@@ -54,14 +55,23 @@ export default function Index() {
 
         if (!user) return '/login';
 
-        const { data: profile, error: profileError } = await supabase
-          .from('profiles')
-          .select('role')
-          .eq('id', user.id)
-          .maybeSingle();
+        const { data: profile, error: profileError } = await withTimeout(
+          Promise.resolve(supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()),
+          6000,
+          TIMEOUT_MESSAGE,
+        ).catch((err) => ({ data: null, error: err }));
 
-        // Surface network failures to the retry screen below.
-        if (profileError) throw profileError;
+        if (profileError) {
+          // No signal: already signed in on this phone, so open the screens for the
+          // role remembered from the last online check (collectors work offline).
+          const remembered = await cachedRole(user.id);
+          if (remembered === 'technician') return '/technician';
+          if (remembered === 'collector') return '/collect';
+          if (remembered === 'customer') return '/(tabs)/customer';
+          // Surface network failures to the retry screen below.
+          throw profileError;
+        }
+        await rememberRole(user.id, profile?.role);
 
         if (profile?.role === 'technician') return '/technician';
         if (profile?.role === 'collector') return '/collect';

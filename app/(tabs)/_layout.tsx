@@ -10,6 +10,7 @@ import { InAppBanner } from '@/components/InAppBanner'
 import { Ionicons } from '@expo/vector-icons'
 import { colors } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
+import { cachedRole, rememberRole } from '@/lib/roleCache'
 import { registerForPush } from '@/lib/push'
 import { subscribeUnread } from '@/components/NotificationsInbox'
 import { loadPlanCatalog } from '@/lib/plans'
@@ -176,6 +177,18 @@ export default function TabsLayout() {
         if (mounted) setTourUserId(user?.id ?? null)
 
         if (authError) {
+          // Often just no signal: the session is still on the phone, so use its user
+          // and the role remembered from the last online check.
+          const { data: local } = await supabase.auth.getSession()
+          const offlineId = local.session?.user.id
+          const remembered = offlineId ? await cachedRole(offlineId) : null
+          if (remembered) {
+            if (mounted) {
+              setTourUserId(offlineId ?? null)
+              setRole(remembered)
+            }
+            return
+          }
           console.warn(
             'Unable to get authenticated user:',
             authError.message
@@ -206,6 +219,12 @@ export default function TabsLayout() {
           .maybeSingle()
 
         if (profileError) {
+          // No signal: use the role remembered on this phone, so offline work still opens.
+          const remembered = await cachedRole(user.id)
+          if (remembered) {
+            if (mounted) setRole(remembered)
+            return
+          }
           console.warn(
             'Unable to load user role:',
             profileError.message
@@ -219,6 +238,7 @@ export default function TabsLayout() {
         }
 
         const userRole = profile?.role
+        void rememberRole(user.id, userRole)
 
         if (
           userRole === 'customer' ||

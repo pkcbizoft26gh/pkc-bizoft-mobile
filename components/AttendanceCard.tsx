@@ -10,10 +10,9 @@ import { friendlyError } from '@/lib/errors'
 import { Alert } from '@/components/AppAlert'
 import { GlassCard } from '@/components/GlassCard'
 
-// Time in / time out for HR. Two ways:
-//  * Scan office QR: the QR posted at the office; the server also checks the phone's
-//    GPS is near the office, so a photo of the QR does not work elsewhere.
-//  * Field: starting (or ending) the day at a customer; the GPS spot is saved.
+// Time in / time out for HR, always at the office (PKC's rule): scan the QR posted
+// there; the server also checks the phone's GPS is near the office, so a photo of
+// the QR does not work anywhere else.
 
 type Log = { kind: 'in' | 'out'; method: 'qr' | 'field'; at: string }
 type Mine = { timed_in: boolean; work_start: string | null; logs: Log[] }
@@ -91,11 +90,7 @@ export function AttendanceCard() {
   }
 
   function choose(kind: 'in' | 'out') {
-    Alert.alert(kind === 'in' ? 'Time in' : 'Time out', 'Where are you?', [
-      { text: 'At the office: scan QR', onPress: () => void openScanner(kind) },
-      { text: kind === 'in' ? 'Starting in the field' : 'Ending in the field', onPress: () => void punch(kind, 'field', null) },
-      { text: 'Cancel', style: 'cancel' },
-    ])
+    void openScanner(kind)
   }
 
   const today = (mine?.logs || []).filter((l) => isToday(l.at))
@@ -144,7 +139,7 @@ export function AttendanceCard() {
               void punch(kind, 'qr', String(data || ''))
             }}
           />
-          <Text style={styles.scanHint}>Point the camera at the office QR</Text>
+          <Text style={styles.scanHint}>Scan the QR at the office to {scanning === 'out' ? 'time out' : 'time in'}</Text>
           <Pressable onPress={() => setScanning(null)} style={styles.close} accessibilityRole="button" accessibilityLabel="Close scanner">
             <Ionicons name="close" size={28} color={colors.white} />
           </Pressable>

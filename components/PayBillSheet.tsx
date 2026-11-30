@@ -139,19 +139,32 @@ export function PayBillSheet({
     { label: '2 days ago', value: shiftDay(today, -2) },
   ]
 
-  async function pickReceipt() {
+  // Receipt photo: take one now or choose one already on the phone.
+  function pickReceipt() {
+    Alert.alert('Receipt photo', 'Take a photo of the receipt or choose one from your gallery.', [
+      { text: 'Take photo', onPress: () => void attachReceipt('camera') },
+      { text: 'Choose from gallery', onPress: () => void attachReceipt('gallery') },
+      { text: 'Cancel', style: 'cancel' },
+    ])
+  }
+
+  async function attachReceipt(source: 'camera' | 'gallery') {
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync()
+      const permission =
+        source === 'camera'
+          ? await ImagePicker.requestCameraPermissionsAsync()
+          : await ImagePicker.requestMediaLibraryPermissionsAsync()
       if (!permission.granted) {
-        Alert.alert('Photo permission required', 'Allow photo access so you can attach your receipt.')
+        Alert.alert(
+          source === 'camera' ? 'Camera permission required' : 'Photo permission required',
+          source === 'camera' ? 'Allow the camera so you can take a photo of your receipt.' : 'Allow photo access so you can attach your receipt.',
+        )
         return
       }
 
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: false,
-        quality: 0.7,
-      })
+      const options = { mediaTypes: ImagePicker.MediaTypeOptions.Images, allowsEditing: false, quality: 0.7 }
+      const result =
+        source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options)
       if (result.canceled || !result.assets?.[0]?.uri) return
 
       const asset = result.assets[0]
