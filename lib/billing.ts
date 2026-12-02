@@ -290,6 +290,7 @@ export async function fetchSubmissions(clientId: string, limit = 30): Promise<Su
 // ---------------------------------------------------------------------- plans
 
 const PLAN_TEXT: Record<string, string> = {
+  G1_P500: 'Legacy low-cost internet service for existing 20 Mbps customers.',
   G1_P750: 'Reliable internet service for everyday household use.',
   G1_P1000: 'Higher-speed service for streaming and multiple devices.',
   G1_P1500: 'High-performance internet for demanding users.',
