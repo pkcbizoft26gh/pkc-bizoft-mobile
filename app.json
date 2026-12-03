@@ -2,7 +2,7 @@
   "expo": {
     "name": "PKC NetLink",
     "slug": "pkc-bizoft-mobile",
-    "version": "1.1.6",
+    "version": "1.1.7",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "pkcbizoft",
@@ -30,7 +30,7 @@
     "android": {
       "package": "com.pkcbizoft.mobile",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 104,
+      "versionCode": 105,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#050B14"

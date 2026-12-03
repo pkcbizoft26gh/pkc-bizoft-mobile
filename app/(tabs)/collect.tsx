@@ -33,6 +33,7 @@ import {
   queuedCollections,
   type Collection,
 } from '@/lib/collectQueue'
+import { flushVisits, logVisit, OUTCOME_LABEL, type VisitOutcome } from '@/lib/visitQueue'
 
 // Collector home: find the customer (search, or the unpaid list by area), take the
 // cash, photograph the signed receipt, send. Accounting checks every payment when
@@ -52,6 +53,8 @@ type OpenBill = {
   due_date: string | null
   days_overdue: number
   stage: string | null
+  last_visit_outcome?: VisitOutcome | null
+  last_visit_at?: string | null
 }
 
 const peso = (n: unknown) =>
@@ -119,6 +122,8 @@ export default function CollectScreen() {
   const [ref, setRef] = useState('')
   const [sending, setSending] = useState(false)
   const [formError, setFormError] = useState('')
+  const [visitNote, setVisitNote] = useState('')
+  const [tagging, setTagging] = useState<VisitOutcome | null>(null)
 
   const load = useCallback(async (term: string, pull = false) => {
     if (pull) setRefreshing(true)
@@ -164,6 +169,9 @@ export default function CollectScreen() {
       await refreshQueue()
       if (result.sent > 0) void load(search)
     })
+    void flushVisits().then((sent) => {
+      if (sent > 0) void load(search)
+    })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline])
 
@@ -199,6 +207,44 @@ export default function CollectScreen() {
     setPhoto(null)
     setRef(newRef())
     setFormError('')
+    setVisitNote('')
+  }
+
+  // Went to the house but did not collect: tag the visit so Accounting and the next
+  // collector know. Works with no signal (sent later).
+  async function tagVisit(outcome: VisitOutcome) {
+    if (!picked || tagging || sending) return
+    setTagging(outcome)
+    setFormError('')
+    try {
+      const coords = await getCurrentCoords()
+      const { data: session } = await supabase.auth.getSession()
+      const ownerId = session.session?.user.id
+      if (!ownerId) throw new Error('Your session ended. Sign in again.')
+      const result = await logVisit({
+        ownerId,
+        billingId: picked.billing_id,
+        outcome,
+        note: visitNote.trim() || null,
+        latitude: coords?.latitude ?? null,
+        longitude: coords?.longitude ?? null,
+        visitedAt: new Date().toISOString(),
+      })
+      const name = picked.customer_name || 'the customer'
+      // Show it on the list right away.
+      setBills((rows) =>
+        rows.map((b) => (b.client_id === picked.client_id ? { ...b, last_visit_outcome: outcome, last_visit_at: new Date().toISOString() } : b)),
+      )
+      setPicked(null)
+      Alert.alert(
+        result === 'sent' ? 'Visit saved' : 'Saved on your phone',
+        `${OUTCOME_LABEL[outcome]} for ${name}.${result === 'saved' ? ' It sends when you have signal.' : ''}`,
+      )
+    } catch (error) {
+      setFormError(friendlyError(error, 'Could not save the visit. Try again.'))
+    } finally {
+      setTagging(null)
+    }
   }
 
   async function takePhoto() {
@@ -356,6 +402,12 @@ export default function CollectScreen() {
                     <Text style={styles.meta} numberOfLines={1}>
                       {[bill.account_id, bill.bill_id, bill.address].filter(Boolean).join(' · ')}
                     </Text>
+                    {bill.last_visit_outcome && bill.last_visit_at ? (
+                      <Text style={styles.visitTag} numberOfLines={1}>
+                        {bill.last_visit_outcome === 'no_answer' ? '🚪' : '🙅'} {OUTCOME_LABEL[bill.last_visit_outcome]} ·{' '}
+                        {new Date(bill.last_visit_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })}
+                      </Text>
+                    ) : null}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Text style={styles.owed}>{peso(bill.balance)}</Text>
@@ -427,6 +479,33 @@ export default function CollectScreen() {
                 {sending ? <ActivityIndicator color={colors.bg} /> : <Text style={styles.btnMainText}>Send proof</Text>}
               </Pressable>
             </View>
+
+            <Text style={styles.label}>No payment?</Text>
+            <TextInput
+              style={styles.input}
+              value={visitNote}
+              onChangeText={setVisitNote}
+              placeholder="Note (optional): e.g. will pay on the 30th"
+              placeholderTextColor={colors.muted}
+              maxLength={300}
+            />
+            <View style={[styles.actions, { marginTop: spacing.sm }]}>
+              {(['no_payment', 'no_answer'] as VisitOutcome[]).map((o) => (
+                <Pressable
+                  key={o}
+                  onPress={() => void tagVisit(o)}
+                  disabled={Boolean(tagging) || sending}
+                  style={[styles.btn, styles.btnGhost, tagging && tagging !== o && { opacity: 0.5 }]}
+                >
+                  {tagging === o ? (
+                    <ActivityIndicator color={colors.text} />
+                  ) : (
+                    <Text style={styles.btnGhostText}>{o === 'no_answer' ? '🚪 ' : '🙅 '}{OUTCOME_LABEL[o]}</Text>
+                  )}
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.hint}>Use these when you went to the house but did not collect. The time and place are saved.</Text>
           </ScrollView>
         </KeyboardAvoidingView>
       </Modal>
@@ -469,6 +548,7 @@ const styles = StyleSheet.create({
   meta: { ...type.caption, color: colors.muted, marginTop: 2 },
   owed: { fontSize: 16, fontWeight: '900', color: colors.accent },
   late: { fontSize: 12, fontWeight: '700', color: colors.danger, marginTop: 2 },
+  visitTag: { fontSize: 12, fontWeight: '700', color: colors.warning, marginTop: 3 },
   empty: { color: colors.muted, textAlign: 'center', marginTop: spacing.xl },
   error: { color: colors.danger, marginTop: spacing.md },
   backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' },

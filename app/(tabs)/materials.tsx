@@ -303,17 +303,26 @@ export default function MaterialsScreen() {
     }
   }
 
-  const submitReturn = async (qty: number) => {
+  const submitReturn = async (qty: number, damagedNote: string | null) => {
     if (!returning) return
     try {
-      const { error: insertError } = await supabase.from('inventory_movements').insert({
-        tenant_id: itemById.get(returning.itemId)?.tenant_id,
-        item_id: returning.itemId,
-        movement_type: 'return',
-        quantity_change: qty,
-        client_id: returning.clientId,
-        notes: 'Returned unused',
-      })
+      // Broken items go back as returned and are written off at once, so the store
+      // count does not go up.
+      const { error: insertError } = damagedNote
+        ? await supabase.rpc('inventory_return_damaged', {
+            p_item: returning.itemId,
+            p_qty: qty,
+            p_note: damagedNote,
+            p_client: returning.clientId,
+          })
+        : await supabase.from('inventory_movements').insert({
+            tenant_id: itemById.get(returning.itemId)?.tenant_id,
+            item_id: returning.itemId,
+            movement_type: 'return',
+            quantity_change: qty,
+            client_id: returning.clientId,
+            notes: 'Returned unused',
+          })
       if (insertError) throw insertError
       setReturning(null)
       await load(true)
@@ -659,14 +668,20 @@ function ReturnModal({
   data: null | { itemId: string; clientId: string; max: number }
   itemName: string
   onClose: () => void
-  onSubmit: (qty: number) => void
+  onSubmit: (qty: number, damagedNote: string | null) => void
 }) {
   const [value, setValue] = useState('')
-  useEffect(() => setValue(data ? String(data.max) : ''), [data])
+  const [damaged, setDamaged] = useState(false)
+  const [note, setNote] = useState('')
+  useEffect(() => {
+    setValue(data ? String(data.max) : '')
+    setDamaged(false)
+    setNote('')
+  }, [data])
   if (!data) return null
 
   const qty = Number(value)
-  const valid = Number.isFinite(qty) && qty > 0 && qty <= data.max
+  const valid = Number.isFinite(qty) && qty > 0 && qty <= data.max && (!damaged || note.trim().length > 2)
 
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onClose}>
@@ -681,16 +696,33 @@ function ReturnModal({
             style={[styles.input, { marginVertical: 12 }]}
             placeholderTextColor={colors.muted}
           />
+          <Pressable
+            onPress={() => setDamaged((d) => !d)}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 }}
+          >
+            <Ionicons name={damaged ? 'checkbox' : 'square-outline'} size={22} color={damaged ? colors.danger : colors.muted} />
+            <Text style={{ color: colors.text, fontWeight: '700' }}>These are damaged / broken</Text>
+          </Pressable>
+          {damaged ? (
+            <TextInput
+              value={note}
+              onChangeText={setNote}
+              placeholder="What is wrong? (e.g. connector cracked)"
+              placeholderTextColor={colors.muted}
+              style={[styles.input, { marginBottom: 12 }]}
+              maxLength={200}
+            />
+          ) : null}
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <Pressable onPress={onClose} style={[styles.submit, styles.ghost, { flex: 1 }]}>
               <Text style={[styles.submitText, { color: colors.text }]}>Cancel</Text>
             </Pressable>
             <Pressable
               disabled={!valid}
-              onPress={() => onSubmit(qty)}
-              style={[styles.submit, { flex: 1 }, !valid && { opacity: 0.4 }]}
+              onPress={() => onSubmit(qty, damaged ? note.trim() : null)}
+              style={[styles.submit, { flex: 1 }, !valid && { opacity: 0.4 }, damaged && { backgroundColor: colors.danger }]}
             >
-              <Text style={styles.submitText}>Return</Text>
+              <Text style={styles.submitText}>{damaged ? 'Return as damaged' : 'Return'}</Text>
             </Pressable>
           </View>
         </View>
