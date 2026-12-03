@@ -45,6 +45,7 @@ import { distanceKm, formatDistance } from '@/lib/location'
 import { colors, motion, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 import { InstallProgress } from '@/components/InstallProgress'
+import { ClaimAccountCard } from '@/components/ClaimAccountCard'
 import { OutageBanner } from '@/components/OutageBanner'
 import { RatingPrompt } from '@/components/RatingPrompt'
 import { PinConfirmModal } from '@/components/PinConfirmModal'
@@ -1292,6 +1293,11 @@ export default function CustomerDashboard() {
             </Text>
           ) : null}
         </GlassCard>
+
+        {/* EXISTING CLIENT WITHOUT AN APP LOGIN: link the real account */}
+        {client && !installFlow && normalizeStatus(client.installation_status || 'pending') === 'pending' ? (
+          <ClaimAccountCard bizName={bizName} onLinked={onRefresh} />
+        ) : null}
 
         {/* KNOWN OUTAGES IN MY AREA */}
         <OutageBanner />
