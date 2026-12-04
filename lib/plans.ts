@@ -2,7 +2,7 @@
 import { supabase } from '@/lib/supabase'
 
 // Fallback for before the plan list has loaded (or with no connection).
-const SPEED_BY_PRICE: Record<number, number> = { 500: 20, 750: 50, 1000: 80, 1500: 120, 2000: 200 }
+const SPEED_BY_PRICE: Record<number, number> = { 500: 20, 750: 50, 1000: 100, 1500: 200, 2000: 300 }
 
 // Speeds from the plans table (plan_catalog), by plan name, e.g. G1_P750 -> "50 Mbps".
 const speedByName = new Map<string, string>()
