@@ -380,5 +380,5 @@ export const BILL_SCHEDULE_STEPS = [
   'Pay by the last day of the month.',
   'Grace period: until the 4th of the next month. Your service stays on.',
   'On the 5th, unpaid accounts can be disconnected.',
-  'If it stays unpaid for 30 days after disconnection, the account is terminated.',
+  'If it stays unpaid for 10 days after disconnection, the account is terminated.',
 ]
