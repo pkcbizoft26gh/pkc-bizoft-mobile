@@ -33,6 +33,34 @@ export function ModemSerialCard({ clientId, current, onSaved }: Props) {
   const [error, setError] = useState('')
   const [scanning, setScanning] = useState(false)
   const [permission, requestPermission] = useCameraPermissions()
+  // Units received into inventory with a serial and still in stock, to pick from.
+  const [stock, setStock] = useState<{ serial: string; name: string }[] | null>(null)
+  const [stockOpen, setStockOpen] = useState(false)
+  const [stockBusy, setStockBusy] = useState(false)
+
+  async function toggleStock() {
+    if (stockOpen) return setStockOpen(false)
+    setStockOpen(true)
+    setStockBusy(true)
+    setError('')
+    const { data, error: loadError } = await supabase
+      .from('inventory_serials')
+      .select('serial, inventory_items(name)')
+      .eq('status', 'in_stock')
+      .order('received_at', { ascending: true })
+      .limit(300)
+    setStockBusy(false)
+    if (loadError) {
+      setError(friendlyError(loadError, 'Could not load the units in stock.'))
+      return
+    }
+    setStock(
+      (data || []).map((row: any) => ({
+        serial: String(row.serial),
+        name: String((Array.isArray(row.inventory_items) ? row.inventory_items[0]?.name : row.inventory_items?.name) || ''),
+      })),
+    )
+  }
 
   const dirty = cleanScannedSerial(serial) !== (saved ?? '')
 
@@ -115,6 +143,47 @@ export function ModemSerialCard({ clientId, current, onSaved }: Props) {
           <Ionicons name="scan" size={22} color={colors.accent} />
         </Pressable>
       </View>
+
+      <Pressable
+        onPress={() => void toggleStock()}
+        accessibilityRole="button"
+        style={({ pressed }) => [styles.pickToggle, pressed && { opacity: 0.75 }]}
+      >
+        <Ionicons name={stockOpen ? 'chevron-up' : 'list'} size={16} color={colors.accent} />
+        <Text style={styles.pickToggleText}>{stockOpen ? 'Hide units in stock' : 'Pick from units in stock'}</Text>
+      </Pressable>
+
+      {stockOpen ? (
+        <View style={styles.pickList}>
+          {stockBusy ? (
+            <ActivityIndicator color={colors.accent} />
+          ) : !stock || stock.length === 0 ? (
+            <Text style={styles.sub}>No router/ONU is in stock with a serial number. Scan the label instead.</Text>
+          ) : (
+            stock
+              .filter((unit) => {
+                const typed = cleanScannedSerial(serial)
+                return !typed || typed === saved || unit.serial.includes(typed)
+              })
+              .slice(0, 40)
+              .map((unit) => (
+                <Pressable
+                  key={unit.serial}
+                  onPress={() => {
+                    setSerial(unit.serial)
+                    setStockOpen(false)
+                    setError('')
+                  }}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.pickRow, pressed && { opacity: 0.7 }]}
+                >
+                  <Text style={styles.pickSerial}>{unit.serial}</Text>
+                  {unit.name ? <Text style={styles.pickName} numberOfLines={1}>{unit.name}</Text> : null}
+                </Pressable>
+              ))
+          )}
+        </View>
+      ) : null}
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -200,6 +269,19 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   error: { color: colors.danger, fontSize: 12, lineHeight: 17, marginTop: 10 },
+  pickToggle: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, alignSelf: 'flex-start', paddingVertical: 4 },
+  pickToggleText: { color: colors.accent, fontSize: 13, fontWeight: '800' },
+  pickList: { marginTop: 8, gap: 6 },
+  pickRow: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.input,
+  },
+  pickSerial: { color: colors.text, fontSize: 14, fontWeight: '800', letterSpacing: 0.5 },
+  pickName: { color: colors.muted, fontSize: 12, marginTop: 2 },
   save: {
     marginTop: 12,
     paddingVertical: 13,
