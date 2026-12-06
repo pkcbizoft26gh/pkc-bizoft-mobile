@@ -10,8 +10,8 @@ export type Line = {
   open_balance: number
 }
 
-/** The line the app works on: the stored one if it is still mine, else the main line, else the first. */
+/** The line the app works on: the stored one if it is still mine, else the first (my_lines lists the active default first). */
 export function chooseLine(lines: Line[], storedId: string | null): Line | null {
   if (lines.length === 0) return null
-  return lines.find((l) => l.id === storedId) ?? lines.find((l) => l.is_holder) ?? lines[0]
+  return lines.find((l) => l.id === storedId) ?? lines[0]
 }

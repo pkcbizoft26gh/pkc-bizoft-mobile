@@ -10,13 +10,12 @@ test('stored line kept', () => {
   assert.equal(chooseLine([line('a', true), line('b')], 'b')?.id, 'b')
 })
 
-test('stale stored line falls back to the main line', () => {
-  assert.equal(chooseLine([line('a'), line('b', true)], 'gone')?.id, 'b')
+test('stale stored line falls back to the first line (the active one, listed first)', () => {
+  assert.equal(chooseLine([line('a'), line('b', true)], 'gone')?.id, 'a')
 })
 
-test('no stored line uses the main line, else the first', () => {
-  assert.equal(chooseLine([line('a'), line('b', true)], null)?.id, 'b')
-  assert.equal(chooseLine([line('a'), line('b')], null)?.id, 'a')
+test('no stored line uses the first line, even when the main line is listed later', () => {
+  assert.equal(chooseLine([line('a'), line('b', true)], null)?.id, 'a')
 })
 
 test('no lines gives null', () => {
