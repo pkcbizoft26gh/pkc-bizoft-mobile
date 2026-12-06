@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { photoBytes } from '@/lib/photoBytes'
+import { currentLineId } from './currentLine'
 
 // One place that knows how a bill's amount, payments and balance fit together,
 // so Home, Plan & Bills, reminders and the inbox always agree.
@@ -308,7 +309,7 @@ export const DEFAULT_PLANS: Plan[] = [
 /** The plans Accounting currently sells, cheapest first. */
 export async function fetchPlans(): Promise<{ plans: Plan[]; live: boolean }> {
   try {
-    const { data, error } = await supabase.rpc('list_plans')
+    const { data, error } = await supabase.rpc('list_plans', { p_client: await currentLineId() })
     if (!error && Array.isArray(data) && data.length > 0) {
       return {
         live: true,
@@ -329,7 +330,7 @@ export async function fetchPlans(): Promise<{ plans: Plan[]; live: boolean }> {
 /** The one-time installation fee Accounting currently charges, or null if it could not be loaded. */
 export async function fetchInstallFee(): Promise<number | null> {
   try {
-    const { data, error } = await supabase.rpc('get_install_fee')
+    const { data, error } = await supabase.rpc('get_install_fee', { p_client: await currentLineId() })
     const fee = Number(data)
     if (!error && data != null && Number.isFinite(fee) && fee > 0) return fee
   } catch {

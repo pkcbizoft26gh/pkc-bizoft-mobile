@@ -27,6 +27,7 @@ import { useDecorativeMotion } from '@/lib/performance'
 import { supabase } from '@/lib/supabase'
 import { fetchBills, formatDay, openBills, totalBalance } from '@/lib/billing'
 import { matchTopicId, formatBillAnswer, formatPlanAnswer, formatNextJobAnswer, type AccountSummary, type TechJobSummary } from '@/lib/helpbot'
+import { lineMatch } from '../lib/currentLine'
 
 // A small help bot for customers. It answers common questions from a fixed list
 // (no LLM, no API key) with typo- and Bisaya-tolerant matching, and for bill/plan
@@ -253,7 +254,7 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
       const { data: client } = await supabase
         .from('clients')
         .select('id, plan_name, disconnection_flag')
-        .eq('user_id', userId)
+        .match(await lineMatch(userId)).limit(1)
         .maybeSingle()
       if (!client || !alive) return
       let balance = 0
@@ -330,7 +331,7 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
       const { data: auth } = await supabase.auth.getUser()
       const userId = auth.user?.id
       if (!userId) return alive ? setJobs([]) : undefined
-      const { data: client } = await supabase.from('clients').select('id').eq('user_id', userId).maybeSingle()
+      const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(userId)).limit(1).maybeSingle()
       if (!client) return alive ? setJobs([]) : undefined
       const { data } = await supabase
         .from('service_requests')

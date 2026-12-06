@@ -6,6 +6,7 @@ import { GlassCard } from '@/components/GlassCard'
 import { PinConfirmModal } from '@/components/PinConfirmModal'
 import { supabase } from '@/lib/supabase'
 import { colors, radii } from '@/constants/theme'
+import { lineMatch } from '../lib/currentLine'
 
 // Customer profile card: "Track my address" shows the pin from the phone's GPS
 // on a fixed map and saves it once the customer confirms. It updates the saved
@@ -20,7 +21,7 @@ export function LocationPinCard() {
     const { data } = await supabase
       .from('clients')
       .select('latitude, longitude')
-      .eq('user_id', auth.user.id)
+      .match(await lineMatch(auth.user.id)).limit(1)
       .maybeSingle()
     setHasPin(data ? data.latitude != null && data.longitude != null : null)
   }, [])

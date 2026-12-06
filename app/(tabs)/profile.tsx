@@ -27,6 +27,7 @@ import { PasswordCard } from '@/components/ChangePasswordModal'
 import { LocationPinCard } from '@/components/LocationPinCard'
 import { planLabel } from '../../lib/plans'
 import { APP_NAME, useBusiness } from '@/lib/business'
+import { lineMatch } from '../../lib/currentLine'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -262,7 +263,7 @@ export default function ProfileScreen() {
           .select(
             'id, customer_name, email, birth_date, gender, address, mobile_number, pppoe_name, map_location, latitude, longitude, technicians, plan_name, area, installation_status, account_status, account_id, referral_code, user_id'
           )
-          .eq('user_id', user.id)
+          .match(await lineMatch(user.id)).limit(1)
           .maybeSingle()
 
         if (clientError) {

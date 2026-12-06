@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons'
 
 import { colors, radii } from '@/constants/theme'
 import { supabase } from '@/lib/supabase'
+import { lineMatch } from '../lib/currentLine'
 
 
 // Lets a customer rate a finished job (and its technician) or the service as a
@@ -43,7 +44,7 @@ async function findUnratedJob(): Promise<Target | null> {
   const { data: auth } = await supabase.auth.getUser()
   if (!auth.user) return null
 
-  const { data: client } = await supabase.from('clients').select('id').eq('user_id', auth.user.id).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(auth.user.id)).limit(1).maybeSingle()
   if (!client) return null
 
   const [repairs, rated] = await Promise.all([

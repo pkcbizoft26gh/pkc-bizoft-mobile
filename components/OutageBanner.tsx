@@ -5,6 +5,7 @@ import { useFocusEffect } from 'expo-router'
 
 import { colors, radii } from '@/constants/theme'
 import { supabase } from '@/lib/supabase'
+import { currentLineId } from '../lib/currentLine'
 
 // Shows the customer any known outage in their area, so they do not report the
 // same fault again. Staff post these from the web (Insights > Outages); the
@@ -34,7 +35,7 @@ export function OutageBanner() {
       let cancelled = false
       void (async () => {
         try {
-          const { data, error } = await supabase.rpc('active_outages_for_me')
+          const { data, error } = await supabase.rpc('active_outages_for_me', { p_client: await currentLineId() })
           if (!cancelled && !error && Array.isArray(data)) setOutages(data as Outage[])
         } catch {
           // A missing banner is better than a broken Home screen.

@@ -57,6 +57,7 @@ import { LocationSelector, SelectedLocation } from '@/components/LocationSelecto
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { firstBillDate, isNewCustomer, planLabel } from '../lib/plans'
 import { APP_NAME, useBusiness } from '@/lib/business'
+import { lineMatch } from '../lib/currentLine'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -361,7 +362,7 @@ export default function PaymentScreen() {
             mobile_number,
             disconnection_flag
           `)
-          .eq('user_id', user.id)
+          .match(await lineMatch(user.id)).limit(1)
           .maybeSingle()
 
       if (clientError) {

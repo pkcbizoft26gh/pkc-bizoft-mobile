@@ -60,6 +60,8 @@ import { PAY_ALL } from '@/components/PayBillSheet'
 import { TicketChat } from '@/components/TicketChat'
 import { useLiveRefresh } from '@/lib/live'
 import { APP_NAME, useBusiness } from '@/lib/business'
+import { lineMatch, loadLines, useLineChange } from '../../lib/currentLine'
+import { LinePicker } from '../../components/LinePicker'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -362,7 +364,7 @@ export default function CustomerDashboard() {
               referral_code,
               disconnection_flag
             `)
-            .eq('user_id', user.id)
+            .match(await lineMatch(user.id)).limit(1)
             .maybeSingle(),
         ])
 
@@ -686,10 +688,15 @@ export default function CustomerDashboard() {
     )
   }, [client, fresh])
 
+  // The customer picked another of their lines: show that line.
+  useLineChange(() => {
+    void loadDashboard()
+  })
+
   const onRefresh =
     useCallback(async () => {
       setRefreshing(true)
-      await loadDashboard()
+      await Promise.all([loadDashboard(), loadLines(true)])
     }, [loadDashboard])
 
   // What is still owed, after partial payments (same numbers as Plan & Bills).
@@ -1030,6 +1037,8 @@ export default function CustomerDashboard() {
         }
         showsVerticalScrollIndicator={false}
       >
+        <LinePicker />
+
         {/* HEADER */}
 
         <View style={styles.header}>
