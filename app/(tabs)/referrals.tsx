@@ -21,6 +21,7 @@ import { colors, radii } from '../../constants/theme';
 import { tourRef, tourScroll } from '@/lib/tour'
 import { useLiveRefresh } from '@/lib/live'
 import { APP_NAME, currentBusiness, useBusiness } from '@/lib/business'
+import { mainLineMatch } from '../../lib/currentLine'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -192,7 +193,7 @@ export default function ReferralsScreen() {
         .select(
           'id, customer_name, referral_code, user_id'
         )
-        .eq('user_id', user.id)
+        .match(await mainLineMatch(user.id)).limit(1)
         .maybeSingle();
 
       if (clientError) {

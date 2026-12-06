@@ -25,6 +25,8 @@ import { useLiveRefresh } from '@/lib/live'
 import { OutageBanner } from '@/components/OutageBanner'
 import { planLabel } from '../../lib/plans'
 import { businessName } from '@/lib/business'
+import { lineMatch, useLineChange } from '../../lib/currentLine'
+import { LinePicker } from '../../components/LinePicker'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -150,7 +152,7 @@ export default function RequestsScreen() {
             plan_name,
             technicians
           `)
-          .eq('user_id', user.id)
+          .match(await lineMatch(user.id)).limit(1)
           .maybeSingle()
 
       if (clientError) throw clientError
@@ -301,6 +303,11 @@ export default function RequestsScreen() {
   useEffect(() => {
     loadRequests()
   }, [loadRequests])
+
+  // The customer picked another of their lines: show that line's requests.
+  useLineChange(() => {
+    void loadRequests()
+  })
 
   async function refreshRequests() {
     setRefreshing(true)
@@ -587,6 +594,7 @@ export default function RequestsScreen() {
           />
         }
       >
+        <LinePicker />
         <View style={styles.headerRow} ref={tourRef('req-report')} collapsable={false}>
           <View style={styles.headerText}>
             <Text style={styles.eyebrow}>

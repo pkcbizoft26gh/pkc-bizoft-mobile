@@ -16,6 +16,7 @@ import {
   SpeedPhase,
   SpeedResult,
 } from '@/lib/speedtest'
+import { lineMatch } from '../lib/currentLine'
 
 const PHASE_LABEL: Record<SpeedPhase, string> = {
   idle: 'Ready to test',
@@ -71,7 +72,7 @@ export function SpeedTestModal({ visible, onClose }: { visible: boolean; onClose
       if (!cancelled) setUserId(auth.user.id)
       const past = await loadSpeedHistory(auth.user.id)
       if (!cancelled) setHistory(past)
-      const { data } = await supabase.from('clients').select('plan_name').eq('user_id', auth.user.id).maybeSingle()
+      const { data } = await supabase.from('clients').select('plan_name').match(await lineMatch(auth.user.id)).limit(1).maybeSingle()
       if (!cancelled) setPlan(planSpeedMbps(data?.plan_name))
     })()
     return () => {

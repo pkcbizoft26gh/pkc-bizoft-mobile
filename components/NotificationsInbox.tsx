@@ -13,6 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { loadTechInbox } from '@/lib/techInbox'
 import { getOpenChat } from '@/lib/chatSeen'
 import { businessName } from '@/lib/business'
+import { lineMatch } from '../lib/currentLine'
 
 // An in-app inbox built from the customer's own records: payments, plan
 // requests and bills. Nothing extra is stored on the server. "Unread" is just
@@ -57,7 +58,7 @@ async function loadItems(): Promise<InboxItem[]> {
   const { data: auth } = await supabase.auth.getUser()
   if (!auth.user) return []
 
-  const { data: client } = await supabase.from('clients').select('id').eq('user_id', auth.user.id).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(auth.user.id)).limit(1).maybeSingle()
   if (!client) return []
 
   const [payments, requests, bills, submissions, jobs, withdrawals, reminders, referralNotices] = await Promise.all([
@@ -69,7 +70,7 @@ async function loadItems(): Promise<InboxItem[]> {
     supabase.from('repair_records').select('id, job_type, status, technician, accepted_at, created_at, repair_date').eq('client_id', client.id).order('created_at', { ascending: false }).limit(6),
     loadWithdrawals(client.id),
     // Messages Accounting sent by hand. Older databases do not have this yet.
-    supabase.rpc('my_reminders').then((result) => (result.error ? [] : ((result.data ?? []) as { id: number; message: string; sent_at: string }[]))),
+    supabase.rpc('my_reminders', { p_client: client.id }).then((result) => (result.error ? [] : ((result.data ?? []) as { id: number; message: string; sent_at: string }[]))),
     // "Someone used your referral code" notices, kept after the push.
     supabase.rpc('my_referral_notices').then((result) => (result.error ? [] : ((result.data ?? []) as { id: number; message: string; sent_at: string }[]))),
   ])
@@ -388,7 +389,7 @@ export function useInbox(kind: InboxKind = 'customer') {
           .subscribe()
         return
       }
-      const { data: client } = await supabase.from('clients').select('id').eq('user_id', auth.user.id).maybeSingle()
+      const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(auth.user.id)).limit(1).maybeSingle()
       if (!client || cancelled) return
       let next = supabase.channel(`inbox-${client.id}`)
       for (const table of ['payment_submissions', 'payments', 'billing', 'service_requests', 'repair_records']) {

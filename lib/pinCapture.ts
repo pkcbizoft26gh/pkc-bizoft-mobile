@@ -2,6 +2,7 @@ import { Alert } from '@/components/AppAlert'
 import { supabase } from '@/lib/supabase'
 import { getPreciseCoords } from '@/lib/location'
 import { checkPin } from '@/lib/pinCheck'
+import { currentLineId } from './currentLine'
 
 export type PinResult =
   | { status: 'saved'; accuracy: number }
@@ -43,6 +44,7 @@ export async function savePinFix(fix: Fix): Promise<PinResult> {
   const { error } = await supabase.rpc('set_my_location_pin', {
     p_lat: fix.latitude,
     p_lon: fix.longitude,
+    p_client: await currentLineId(),
   })
   if (error) return { status: 'error', message: error.message }
 

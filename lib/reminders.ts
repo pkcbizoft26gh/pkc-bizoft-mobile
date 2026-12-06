@@ -4,6 +4,7 @@ import * as Notifications from 'expo-notifications'
 
 import { fetchBills } from '@/lib/billing'
 import { supabase } from '@/lib/supabase'
+import { lineMatch } from './currentLine'
 
 // By default customers are reminded this many days before a bill is due or a
 // plan period ends, at 9:00. Both can be changed in the reminder settings.
@@ -165,7 +166,7 @@ export async function loadReminders(): Promise<Reminder[]> {
   } = await supabase.auth.getUser()
   if (!user) return []
 
-  const { data: client } = await supabase.from('clients').select('id').eq('user_id', user.id).maybeSingle()
+  const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(user.id)).limit(1).maybeSingle()
   if (!client) return []
 
   try {
