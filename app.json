@@ -46,7 +46,16 @@
       }
     },
     "web": {
-      "bundler": "metro"
+      "bundler": "metro",
+      "output": "single",
+      "name": "PKC NetLink",
+      "shortName": "PKC NetLink",
+      "themeColor": "#050B14",
+      "backgroundColor": "#050B14",
+      "favicon": "./assets/images/icon.png"
+    },
+    "experiments": {
+      "baseUrl": "/app"
     }
   }
 }

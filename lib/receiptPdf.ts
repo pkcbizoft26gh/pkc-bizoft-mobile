@@ -1,3 +1,4 @@
+import { Platform } from 'react-native'
 import * as Print from 'expo-print'
 import * as Sharing from 'expo-sharing'
 import { File, Paths } from 'expo-file-system'
@@ -100,6 +101,17 @@ export function buildReceiptHtml(receipt: ReceiptData) {
 
 /** Creates the PDF and opens the phone's share sheet (save to files, send in chat, print). */
 export async function shareReceiptPdf(receipt: ReceiptData) {
+  if (Platform.OS === 'web') {
+    // Web app: open the receipt and the print sheet; on iPhone, Share / "Save to Files"
+    // from there makes the PDF.
+    const win = window.open('', '_blank')
+    if (!win) throw new Error('Allow pop-ups for this site to open the receipt.')
+    win.document.write(buildReceiptHtml(receipt))
+    win.document.title = receiptFileName(receipt)
+    win.document.close()
+    setTimeout(() => win.print(), 300)
+    return
+  }
   const { uri: generated } = await Print.printToFileAsync({ html: buildReceiptHtml(receipt), width: 595, height: 842 })
   if (!(await Sharing.isAvailableAsync())) {
     throw new Error('Sharing is not available on this phone.')
