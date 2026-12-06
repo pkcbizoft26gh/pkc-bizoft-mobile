@@ -69,10 +69,25 @@ supabase.auth.onAuthStateChange((event) => {
   }
 })
 
-/** Filter for "my client" queries: the current line, or (no lines known) the login's record. */
+/** Filter for "my client" queries: the current line, or (lines could not load) the
+ * login's main record, picked the same way the server does (holder first, then oldest). */
 export async function lineMatch(userId: string | null | undefined): Promise<Record<string, string>> {
   const id = await currentLineId()
-  return id ? { id } : { user_id: userId ?? '' }
+  if (id) return { id }
+  if (!userId) return { user_id: '' }
+  const { data } = await supabase
+    .from('clients')
+    .select('id, account_holder_id, install_date')
+    .eq('user_id', userId)
+    .order('install_date', { ascending: true, nullsFirst: false })
+  const rows = (data ?? []) as { id: string; account_holder_id: string | null }[]
+  const main = rows.find((r) => !r.account_holder_id) ?? rows[0]
+  return main ? { id: main.id } : { user_id: userId }
+}
+
+/** Id of the current line, for effect dependencies: screens reload when it changes. */
+export function useLineId(): string | null {
+  return useCurrentLine().line?.id ?? null
 }
 
 /** Same for referrals, which are per person: the main line. */

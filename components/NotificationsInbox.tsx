@@ -13,7 +13,7 @@ import { supabase } from '@/lib/supabase'
 import { loadTechInbox } from '@/lib/techInbox'
 import { getOpenChat } from '@/lib/chatSeen'
 import { businessName } from '@/lib/business'
-import { lineMatch } from '../lib/currentLine'
+import { lineMatch, useLineId } from '../lib/currentLine'
 
 // An in-app inbox built from the customer's own records: payments, plan
 // requests and bills. Nothing extra is stored on the server. "Unread" is just
@@ -358,6 +358,8 @@ export function useInbox(kind: InboxKind = 'customer') {
     emitUnread(0)
   }, [kind])
 
+  // Picking another line on Home: reload the bell and listen to that line.
+  const lineId = useLineId()
   // Keep the bell current without reopening the app: check on start, every
   // minute while the app is in front (the live feed covers the rest), and whenever it returns from the
   // background.
@@ -391,7 +393,7 @@ export function useInbox(kind: InboxKind = 'customer') {
       }
       const { data: client } = await supabase.from('clients').select('id').match(await lineMatch(auth.user.id)).limit(1).maybeSingle()
       if (!client || cancelled) return
-      let next = supabase.channel(`inbox-${client.id}`)
+      let next = supabase.channel(`inbox-${client.id}-${Date.now()}`)
       for (const table of ['payment_submissions', 'payments', 'billing', 'service_requests', 'repair_records']) {
         next = next.on('postgres_changes', { event: '*', schema: 'public', table, filter: `client_id=eq.${client.id}` }, () =>
           requestInboxRefresh(),
@@ -416,7 +418,7 @@ export function useInbox(kind: InboxKind = 'customer') {
       unsubscribeRefresh()
       if (channel) void supabase.removeChannel(channel)
     }
-  }, [refresh, kind])
+  }, [refresh, kind, lineId])
 
   return { items, unread, loading, refresh, markSeen }
 }

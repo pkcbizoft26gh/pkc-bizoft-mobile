@@ -6,7 +6,7 @@ import { GlassCard } from '@/components/GlassCard'
 import { PinConfirmModal } from '@/components/PinConfirmModal'
 import { supabase } from '@/lib/supabase'
 import { colors, radii } from '@/constants/theme'
-import { lineMatch } from '../lib/currentLine'
+import { lineMatch, useLineChange } from '../lib/currentLine'
 
 // Customer profile card: "Track my address" shows the pin from the phone's GPS
 // on a fixed map and saves it once the customer confirms. It updates the saved
@@ -29,6 +29,7 @@ export function LocationPinCard() {
   useEffect(() => {
     void load()
   }, [load])
+  useLineChange(() => void load())
 
   return (
     <GlassCard style={styles.card}>

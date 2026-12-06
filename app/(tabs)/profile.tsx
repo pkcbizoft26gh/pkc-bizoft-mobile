@@ -27,7 +27,7 @@ import { PasswordCard } from '@/components/ChangePasswordModal'
 import { LocationPinCard } from '@/components/LocationPinCard'
 import { planLabel } from '../../lib/plans'
 import { APP_NAME, useBusiness } from '@/lib/business'
-import { lineMatch } from '../../lib/currentLine'
+import { lineMatch, useLineId } from '../../lib/currentLine'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -73,6 +73,8 @@ type LocationRow = {
 }
 
 export default function ProfileScreen() {
+  // Reload when the customer picks another line on Home.
+  const lineId = useLineId()
   const biz = useBusiness()
   const bizName = biz?.name ?? APP_NAME
   const [loading, setLoading] = useState(true)
@@ -295,7 +297,7 @@ export default function ProfileScreen() {
     return () => {
       mounted = false
     }
-  }, [])
+  }, [lineId])
 
   async function savePhone() {
     const clean = phoneInput.replace(/[\s-]/g, '')

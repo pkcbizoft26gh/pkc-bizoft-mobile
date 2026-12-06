@@ -27,7 +27,7 @@ import { useDecorativeMotion } from '@/lib/performance'
 import { supabase } from '@/lib/supabase'
 import { fetchBills, formatDay, openBills, totalBalance } from '@/lib/billing'
 import { matchTopicId, formatBillAnswer, formatPlanAnswer, formatNextJobAnswer, type AccountSummary, type TechJobSummary } from '@/lib/helpbot'
-import { lineMatch } from '../lib/currentLine'
+import { lineMatch, useLineId } from '../lib/currentLine'
 
 // A small help bot for customers. It answers common questions from a fixed list
 // (no LLM, no API key) with typo- and Bisaya-tolerant matching, and for bill/plan
@@ -242,6 +242,7 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
   const [acct, setAcct] = useState<AccountSummary | null>(null)
   const [techJob, setTechJob] = useState<TechJobSummary | null>(null)
 
+  const lineId = useLineId()
   // Load the customer's real plan + balance once the bot opens, so answers about
   // bills and plans are specific. Failures fall back silently to canned answers.
   useEffect(() => {
@@ -278,7 +279,7 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
     return () => {
       alive = false
     }
-  }, [open, isTech])
+  }, [open, isTech, lineId])
 
   // Technician: load the next active job (soonest first) so "my next job" is real.
   useEffect(() => {
