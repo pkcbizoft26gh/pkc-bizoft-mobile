@@ -9,4 +9,5 @@ web-build/
 *.jks
 *.p8
 *.p12
-*.keydist-web/
+*.key
+dist-web/

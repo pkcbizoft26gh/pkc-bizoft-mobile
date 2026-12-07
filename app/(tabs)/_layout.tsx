@@ -336,7 +336,10 @@ export default function TabsLayout() {
       backBehavior="history"
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: 'transparent' },
+        // Keep browser scenes opaque so inactive tabs cannot bleed through on zoom or resize.
+        sceneStyle: {
+          backgroundColor: process.env.EXPO_OS === 'web' ? colors.bg : 'transparent',
+        },
 
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
