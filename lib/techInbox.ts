@@ -41,6 +41,7 @@ export async function loadTechInbox(): Promise<InboxItem[]> {
       .from('repair_records')
       .select('id, created_at, status')
       .is('technician_user_id', null)
+      .not('status', 'ilike', '%hold%')
       .gte('created_at', new Date(Date.now() - 3 * DAY).toISOString())
       .order('created_at', { ascending: false })
       .limit(30),

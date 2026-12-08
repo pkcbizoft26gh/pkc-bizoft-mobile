@@ -187,6 +187,11 @@ export default function JobsScreen() {
   const [loadingDirectory, setLoadingDirectory] = useState(false)
   const [requestsByJob, setRequestsByJob] = useState<Record<string, CrewRequestRow[]>>({})
   const [modeFor, setModeFor] = useState<Job | null>(null)
+  // "Cannot be installed": the reason goes to the admin, the job goes On Hold.
+  const [cannotFor, setCannotFor] = useState<Job | null>(null)
+  const [cannotReason, setCannotReason] = useState('')
+  const [cannotError, setCannotError] = useState('')
+  const [cannotBusy, setCannotBusy] = useState(false)
   const scrollRef = useRef<ScrollView>(null)
   const scrollRefWithTour = useCallback((node: ScrollView | null) => {
     scrollRef.current = node
@@ -286,6 +291,7 @@ export default function JobsScreen() {
           .not('status', 'ilike', '%done%')
           .not('status', 'ilike', '%fixed%')
           .not('status', 'ilike', '%cancel%')
+          .not('status', 'ilike', '%hold%')
           .order('repair_date', { ascending: false }),
         supabase
           .from('repair_records')
@@ -1362,6 +1368,15 @@ export default function JobsScreen() {
                       ? () => confirmRelease(job)
                       : undefined
                   }
+                  onCannotInstall={
+                    job.technician_user_id === myId && job.job_type === 'installation' && !isFinished(job.status)
+                      ? () => {
+                          setCannotReason('')
+                          setCannotError('')
+                          setCannotFor(job)
+                        }
+                      : undefined
+                  }
                   onChat={job.service_request_id ? () => setChatJob(job) : undefined}
                   unreadChat={!!job.service_request_id && unreadChat.has(job.service_request_id)}
                   onArrive={() => void arrive(job)}
@@ -1423,6 +1438,72 @@ export default function JobsScreen() {
         onStart={startRoute}
         onClose={() => setRoutePlan(null)}
       />
+
+      <Modal
+        visible={!!cannotFor}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !cannotBusy && setCannotFor(null)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={styles.modalCard}>
+            <Text style={styles.modalTitle}>Cannot be installed</Text>
+            <Text style={styles.modalHint}>
+              Tell the admin why this line cannot be installed. The job goes on hold, the customer is told the reason,
+              and the admin reopens it once installing is possible.
+            </Text>
+            <TextInput
+              value={cannotReason}
+              onChangeText={setCannotReason}
+              placeholder="e.g. No signal from the nearest NAP box, too far from the line"
+              placeholderTextColor={colors.muted}
+              multiline
+              maxLength={500}
+              style={styles.modalInput}
+            />
+            {cannotError ? <Text style={styles.modalError}>{cannotError}</Text> : null}
+            <View style={styles.modalButtons}>
+              <Pressable
+                onPress={() => setCannotFor(null)}
+                disabled={cannotBusy}
+                style={[styles.modalButton, styles.modalGhost]}
+              >
+                <Text style={styles.modalGhostText}>Back</Text>
+              </Pressable>
+              <Pressable
+                disabled={cannotBusy}
+                onPress={async () => {
+                  if (!cannotFor) return
+                  if (cannotReason.trim().length < 5) {
+                    setCannotError('Write the reason it cannot be installed.')
+                    return
+                  }
+                  setCannotBusy(true)
+                  setCannotError('')
+                  const { error } = await supabase.rpc('report_cannot_install', {
+                    p_repair: cannotFor.id,
+                    p_reason: cannotReason.trim(),
+                  })
+                  setCannotBusy(false)
+                  if (error) {
+                    setCannotError(friendlyError(error, 'Could not send. Check your connection and try again.'))
+                    return
+                  }
+                  setCannotFor(null)
+                  Alert.alert('Sent to the admin', 'The job is on hold. The admin will reopen it when it can be installed.')
+                  void loadJobs()
+                }}
+                style={[styles.modalButton, { backgroundColor: colors.danger }]}
+              >
+                <Text style={styles.modalButtonText}>{cannotBusy ? 'Sending...' : 'Send to admin'}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <Modal
         visible={!!modeFor}
@@ -1950,9 +2031,12 @@ function JobCard({
   onArrive,
   onHistory,
   onRelease,
+  onCannotInstall,
   onTakeBack,
   unreadChat,
 }: {
+  /** Installation only: report that it cannot be installed (job goes On Hold). */
+  onCannotInstall?: () => void
   onTakeBack: () => void
   /** The customer (or support) wrote something I have not read. */
   unreadChat: boolean
@@ -2282,6 +2366,17 @@ function JobCard({
                   <Ionicons name="checkmark-done-outline" size={18} color={colors.bg} />
                   <Text style={styles.acceptButtonText}>Mark completed</Text>
                 </Pressable>
+                {onCannotInstall ? (
+                  <Pressable
+                    onPress={onCannotInstall}
+                    disabled={working}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.quickButton, styles.quickWide, { marginTop: 10 }, (pressed || working) && styles.buttonPressed]}
+                  >
+                    <Ionicons name="close-circle-outline" size={16} color={colors.danger} />
+                    <Text style={[styles.quickText, { color: colors.danger }]}>Cannot be installed</Text>
+                  </Pressable>
+                ) : null}
               </>
             ) : (
               <>
