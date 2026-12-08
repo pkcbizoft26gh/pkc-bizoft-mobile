@@ -1,7 +1,7 @@
 // What a technician must confirm before a job can be marked completed.
-// Installations are the strictest: every item ticked, before and after photos,
-// and the modem serial number saved on the account. Repairs need the checklist
-// and an after photo.
+// Installations are the strictest: every item ticked, at least one photo of the
+// work (as many as needed, no before/after), and the modem serial number saved on
+// the account. Repairs need the checklist and an after photo.
 
 export type JobKind = 'installation' | 'repair'
 
@@ -9,6 +9,8 @@ export type ChecklistRule = {
   items: string[]
   needsBeforePhoto: boolean
   needsAfterPhoto: boolean
+  /** Free photos of the work (installations): at least this many. 0 = uses before/after instead. */
+  minPhotos: number
   needsSerial: boolean
 }
 
@@ -22,8 +24,9 @@ const RULES: Record<JobKind, ChecklistRule> = {
       'Showed the customer how to restart the modem',
       'Cables secured and the area tidied up',
     ],
-    needsBeforePhoto: true,
-    needsAfterPhoto: true,
+    needsBeforePhoto: false,
+    needsAfterPhoto: false,
+    minPhotos: 1,
     needsSerial: true,
   },
   repair: {
@@ -35,6 +38,7 @@ const RULES: Record<JobKind, ChecklistRule> = {
     ],
     needsBeforePhoto: false,
     needsAfterPhoto: true,
+    minPhotos: 0,
     needsSerial: false,
   },
 }
@@ -51,6 +55,8 @@ export type CompletionState = {
   ticked: boolean[]
   hasBeforePhoto: boolean
   hasAfterPhoto: boolean
+  /** How many free photos were added (installations). */
+  photoCount?: number
   serialSaved: boolean
 }
 
@@ -63,6 +69,8 @@ export function completionBlockers(jobType: string | null | undefined, state: Co
   if (left > 0) missing.push(`Tick the ${left} remaining checklist item${left === 1 ? '' : 's'}`)
   if (rule.needsBeforePhoto && !state.hasBeforePhoto) missing.push('Take the Before photo')
   if (rule.needsAfterPhoto && !state.hasAfterPhoto) missing.push('Take the After photo')
+  if (rule.minPhotos > 0 && (state.photoCount ?? 0) < rule.minPhotos)
+    missing.push(rule.minPhotos === 1 ? 'Add at least one photo of the installation' : `Add at least ${rule.minPhotos} photos`)
   if (rule.needsSerial && !state.serialSaved) missing.push('Save the modem serial number')
 
   return missing

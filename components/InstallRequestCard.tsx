@@ -53,7 +53,7 @@ export function InstallRequestCard({
     'Your payment was sent to Accounting. We will tell you as soon as it is confirmed.',
     'Your request was sent to the technicians. Please wait a short while for one to accept it.',
     `${job?.technician || 'A technician'} accepted your request and will visit you soon.`,
-    'Your technician finished the work. Check the before and after photos, then sign to confirm.',
+    'Your technician finished the work. Check the photos, then sign to confirm.',
   ][step]
 
   return (

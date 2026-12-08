@@ -164,6 +164,8 @@ export default function JobsScreen() {
   const [completeError, setCompleteError] = useState('')
   const [beforePhoto, setBeforePhoto] = useState<string | null>(null)
   const [afterPhoto, setAfterPhoto] = useState<string | null>(null)
+  /** Installations: any number of photos of the work, no before/after. */
+  const [installPhotos, setInstallPhotos] = useState<string[]>([])
   const [ticks, setTicks] = useState<boolean[]>([])
   const [historyJob, setHistoryJob] = useState<Job | null>(null)
   const [queued, setQueued] = useState(0)
@@ -613,6 +615,7 @@ export default function JobsScreen() {
       ticked: ticks,
       hasBeforePhoto: !!beforePhoto,
       hasAfterPhoto: !!afterPhoto,
+      photoCount: installPhotos.length,
       serialSaved,
     })
     if (blockers.length > 0) {
@@ -626,10 +629,15 @@ export default function JobsScreen() {
       return
     }
 
-    if (remoteSign && !afterPhoto) {
-      setCompleteError('Take the after photo first, so the customer can see the finished work before signing.')
+    if (remoteSign && !afterPhoto && installPhotos.length === 0) {
+      setCompleteError('Add a photo of the finished work first, so the customer can see it before signing.')
       return
     }
+
+    // Installations skip "I have arrived": record the check-in now, where the work was done.
+    const checkInCoords = completing.arrived_at
+      ? null
+      : await getCurrentCoords({ ask: true }).catch(() => null)
 
     // Already returned (settled in the Materials tab): nothing more to declare.
     const declareLines = jobLines.filter((line) => !line.return_done)
@@ -645,6 +653,10 @@ export default function JobsScreen() {
       checklist: checklistRecord(completing.job_type, ticks),
       beforePhoto,
       afterPhoto,
+      photos: isInstall ? installPhotos : undefined,
+      checkIn: completing.arrived_at
+        ? null
+        : { lat: checkInCoords?.latitude ?? null, lon: checkInCoords?.longitude ?? null, startIfIdle: true },
       signature,
       truckUse: Object.entries(truckUsed)
         .filter(([, qty]) => qty > 0)
@@ -659,6 +671,7 @@ export default function JobsScreen() {
       setResolutionText('')
       setBeforePhoto(null)
       setAfterPhoto(null)
+      setInstallPhotos([])
       setTicks([])
       setSignature([])
       setRemoteSign(false)
@@ -712,7 +725,7 @@ export default function JobsScreen() {
     } finally {
       setWorkingId(null)
     }
-  }, [completing, resolutionText, beforePhoto, afterPhoto, ticks, serialSaved, signature, remoteSign, truckUsed, storeUse, jobLines, jobUsed, loadJobs])
+  }, [completing, resolutionText, beforePhoto, afterPhoto, installPhotos, ticks, serialSaved, signature, remoteSign, truckUsed, storeUse, jobLines, jobUsed, loadJobs])
 
   // The customer has not signed yet and the technician wants the job back open.
   const takeBackSignature = useCallback(async (job: Job) => {
@@ -1327,6 +1340,7 @@ export default function JobsScreen() {
                     setCompleteError('')
                     setBeforePhoto(null)
                     setAfterPhoto(null)
+                    setInstallPhotos([])
                     setTicks([])
                     setTruckUsed({})
                     void fetchTruckStock().then(setTruckItems)
@@ -1797,38 +1811,75 @@ export default function JobsScreen() {
               </>
             ) : null}
 
-            <Text style={styles.evidenceLabel}>
-              {completing && (ruleFor(completing.job_type).needsBeforePhoto || ruleFor(completing.job_type).needsAfterPhoto)
-                ? `PHOTOS (REQUIRED: ${[
-                    ruleFor(completing.job_type).needsBeforePhoto ? 'BEFORE' : null,
-                    ruleFor(completing.job_type).needsAfterPhoto ? 'AFTER' : null,
-                  ]
-                    .filter(Boolean)
-                    .join(' AND ')})`
-                : 'PHOTOS (OPTIONAL)'}
-            </Text>
-            <View style={styles.evidenceRow}>
-              {([
-                ['Before', beforePhoto, setBeforePhoto],
-                ['After', afterPhoto, setAfterPhoto],
-              ] as const).map(([label, uri, setter]) => (
-                <Pressable key={label} onPress={() => void pick(setter)} style={styles.photoBox}>
-                  {uri ? (
-                    <Image source={{ uri }} style={styles.photoImage} />
-                  ) : (
-                    <>
-                      <Ionicons name="camera-outline" size={22} color={colors.accent} />
-                      <Text style={styles.photoLabel}>{label} photo</Text>
-                    </>
-                  )}
-                </Pressable>
-              ))}
-            </View>
+            {completing && ruleFor(completing.job_type).minPhotos > 0 ? (
+              <>
+                <Text style={styles.evidenceLabel}>
+                  PHOTOS (REQUIRED: AT LEAST {ruleFor(completing.job_type).minPhotos}) · {installPhotos.length} ADDED
+                </Text>
+                <View style={[styles.evidenceRow, { flexWrap: 'wrap' }]}>
+                  {installPhotos.map((uri, index) => (
+                    <Pressable
+                      key={`${uri}-${index}`}
+                      onPress={() =>
+                        Alert.alert('Remove photo?', 'This photo will not be sent.', [
+                          { text: 'Keep', style: 'cancel' },
+                          {
+                            text: 'Remove',
+                            style: 'destructive',
+                            onPress: () => setInstallPhotos(list => list.filter((_, i) => i !== index)),
+                          },
+                        ])
+                      }
+                      style={styles.photoBox}
+                    >
+                      <Image source={{ uri }} style={styles.photoImage} />
+                    </Pressable>
+                  ))}
+                  <Pressable
+                    onPress={() => void pick(uri => uri && setInstallPhotos(list => [...list, uri]))}
+                    style={styles.photoBox}
+                  >
+                    <Ionicons name="camera-outline" size={22} color={colors.accent} />
+                    <Text style={styles.photoLabel}>{installPhotos.length ? 'Add another' : 'Add photo'}</Text>
+                  </Pressable>
+                </View>
+              </>
+            ) : (
+              <>
+              <Text style={styles.evidenceLabel}>
+                {completing && (ruleFor(completing.job_type).needsBeforePhoto || ruleFor(completing.job_type).needsAfterPhoto)
+                  ? `PHOTOS (REQUIRED: ${[
+                      ruleFor(completing.job_type).needsBeforePhoto ? 'BEFORE' : null,
+                      ruleFor(completing.job_type).needsAfterPhoto ? 'AFTER' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' AND ')})`
+                  : 'PHOTOS (OPTIONAL)'}
+              </Text>
+              <View style={styles.evidenceRow}>
+                {([
+                  ['Before', beforePhoto, setBeforePhoto],
+                  ['After', afterPhoto, setAfterPhoto],
+                ] as const).map(([label, uri, setter]) => (
+                  <Pressable key={label} onPress={() => void pick(setter)} style={styles.photoBox}>
+                    {uri ? (
+                      <Image source={{ uri }} style={styles.photoImage} />
+                    ) : (
+                      <>
+                        <Ionicons name="camera-outline" size={22} color={colors.accent} />
+                        <Text style={styles.photoLabel}>{label} photo</Text>
+                      </>
+                    )}
+                  </Pressable>
+                ))}
+              </View>
+              </>
+            )}
 
             <Text style={styles.evidenceLabel}>CUSTOMER SIGNATURE (REQUIRED)</Text>
             {remoteSign ? (
               <Text style={styles.assignedText}>
-                The customer will get a notice in their app, see your before and after photos and sign there. The job
+                The customer will get a notice in their app, see your photos and sign there. The job
                 finishes when they sign.
               </Text>
             ) : (
@@ -2209,15 +2260,19 @@ function JobCard({
               </Pressable>
             </>
           ) : isMine && !finished ? (
-            job.arrived_at ? (
+            // Installations: no "I have arrived" step, straight to Mark completed
+            // (the check-in is recorded when the job is finished).
+            job.arrived_at || job.job_type === 'installation' ? (
               <>
-                <View style={styles.noteRow}>
-                  <Ionicons name="checkmark-circle" size={16} color={colors.success} />
-                  <Text style={[styles.noteRowText, { color: colors.success }]}>
-                    Arrived at{' '}
-                    {new Date(job.arrived_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}
-                  </Text>
-                </View>
+                {job.arrived_at ? (
+                  <View style={styles.noteRow}>
+                    <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+                    <Text style={[styles.noteRowText, { color: colors.success }]}>
+                      Arrived at{' '}
+                      {new Date(job.arrived_at).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' })}
+                    </Text>
+                  </View>
+                ) : null}
                 <Pressable
                   onPress={onComplete}
                   disabled={working}

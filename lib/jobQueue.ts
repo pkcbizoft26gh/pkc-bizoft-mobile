@@ -23,6 +23,13 @@ export type CompletionPayload = {
   checklist: unknown
   beforePhoto: string | null
   afterPhoto: string | null
+  /** Installations: any number of photos of the work (saved as 'after' photos). */
+  photos?: string[]
+  /**
+   * Installations have no "I have arrived" button: the check-in is recorded when the
+   * job is finished (the database needs one before a job can close). Sent first.
+   */
+  checkIn?: { lat: number | null; lon: number | null; startIfIdle: boolean } | null
   signature: Stroke[]
   /** The customer is not there: ask them to sign in their own app instead. */
   remoteSign?: boolean
@@ -34,6 +41,9 @@ export type CompletionPayload = {
 }
 
 export type Progress = {
+  arrived?: boolean
+  /** Free photos already uploaded (by index). */
+  photos?: Record<number, boolean>
   before?: boolean
   after?: boolean
   signature?: boolean
@@ -94,8 +104,31 @@ export async function submitCompletion(
     onProgress?.(progress)
   }
 
+  if (payload.checkIn && !progress.arrived) {
+    const { error } = await supabase.rpc('check_in_arrival', {
+      p_repair_id: payload.jobId,
+      p_lat: payload.checkIn.lat,
+      p_lon: payload.checkIn.lon,
+    })
+    if (error) throw error
+    if (payload.checkIn.startIfIdle) {
+      const started = await supabase
+        .from('repair_records')
+        .update({ status: 'In Progress' })
+        .eq('id', payload.jobId)
+        .in('status', ['Assigned', 'Pending', 'assigned', 'pending'])
+      if (started.error) throw started.error
+    }
+    mark({ arrived: true })
+  }
+
   // Photos and the signature go first: if one cannot be saved the job stays
   // open, so the proof is never lost.
+  for (const [index, uri] of (payload.photos ?? []).entries()) {
+    if (progress.photos?.[index]) continue
+    await uploadJobPhoto(payload.clientId, payload.jobId, 'after', uri)
+    mark({ photos: { ...(progress.photos ?? {}), [index]: true } })
+  }
   if (payload.beforePhoto && !progress.before) {
     await uploadJobPhoto(payload.clientId, payload.jobId, 'before', payload.beforePhoto)
     mark({ before: true })

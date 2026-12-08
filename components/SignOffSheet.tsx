@@ -11,7 +11,7 @@ import { loadJobPhotos, signOffOwnJob, type JobPhoto, type Stroke } from '@/lib/
 
 /**
  * The customer was not home when the technician finished. They look at the
- * before and after photos and sign here; signing finishes the job.
+ * photos of the work and sign here; signing finishes the job.
  */
 export function SignOffSheet({
   repairId,
@@ -89,12 +89,16 @@ export function SignOffSheet({
             {loading ? (
               <SkeletonRows count={2} />
             ) : (
-              <View style={styles.photoRow}>
-                {[
-                  ['Before', before[0]],
-                  ['After', after[0]],
-                ].map(([label, photo]) => (
-                  <View key={label as string} style={{ flex: 1 }}>
+              <View style={[styles.photoRow, before.length === 0 && after.length > 2 ? { flexWrap: 'wrap' } : null]}>
+                {(before.length === 0 && after.length > 0
+                  ? // Installations: any number of photos, no before/after.
+                    after.map((photo, index) => [after.length > 1 ? `Photo ${index + 1}` : 'Photo', photo] as const)
+                  : ([
+                      ['Before', before[0]],
+                      ['After', after[0]],
+                    ] as const)
+                ).map(([label, photo]) => (
+                  <View key={label as string} style={before.length === 0 && after.length > 2 ? { width: '48%' } : { flex: 1 }}>
                     {photo ? (
                       <Image source={{ uri: (photo as JobPhoto).url }} style={styles.photo} resizeMode="cover" />
                     ) : (
