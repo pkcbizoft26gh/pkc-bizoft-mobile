@@ -89,6 +89,7 @@ const SCREENS: {
   { name: 'profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person', roles: ['customer'] },
   { name: 'technician', title: 'Dashboard', icon: 'speedometer-outline', activeIcon: 'speedometer', roles: ['technician'] },
   { name: 'jobs', title: 'Jobs', icon: 'briefcase-outline', activeIcon: 'briefcase', roles: ['technician'] },
+  { name: 'troubleshooting', title: 'Guide', icon: 'git-network-outline', activeIcon: 'git-network', roles: ['technician'] },
   { name: 'materials', title: 'Materials', icon: 'cube-outline', activeIcon: 'cube', roles: ['technician'] },
   { name: 'technician-profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person', roles: ['technician'] },
   { name: 'collect', title: 'Collect', icon: 'cash-outline', activeIcon: 'cash', roles: ['collector'] },
@@ -297,7 +298,7 @@ export default function TabsLayout() {
   useEffect(() => {
     if (loadingRole || !role) return
     const customerOnly = ['/customer', '/requests', '/referrals', '/profile']
-    const technicianOnly = ['/technician', '/jobs', '/materials', '/technician-profile']
+    const technicianOnly = ['/technician', '/jobs', '/troubleshooting', '/materials', '/technician-profile']
     const collectorOnly = ['/collect', '/collections']
 
     // Collectors only have their two tabs.
