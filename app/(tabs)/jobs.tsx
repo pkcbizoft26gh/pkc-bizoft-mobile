@@ -38,6 +38,8 @@ import { colors } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 import { Alert } from '@/components/AppAlert'
 import { SignaturePad } from '@/components/SignaturePad'
+import { InstallRemit } from '@/components/InstallRemit'
+import { CashToRemitBanner } from '@/components/CashToRemitBanner'
 import { takePhoto, uploadJobPhoto, uploadSignature, type Stroke } from '@/lib/jobEvidence'
 import { planLabel } from '../../lib/plans'
 import { useShareTechLocation } from '../../lib/techTracking'
@@ -149,6 +151,8 @@ async function loadUnread(jobs: Job[], myId: string) {
 
 export default function JobsScreen() {
   const [jobs, setJobs] = useState<Job[]>([])
+  /** Bumped to reload the remit banner and the Remit boxes on job cards. */
+  const [remitTick, setRemitTick] = useState(0)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [authorized, setAuthorized] = useState(false)
@@ -930,6 +934,7 @@ export default function JobsScreen() {
 
   async function refreshJobs() {
     setRefreshing(true)
+    setRemitTick(t => t + 1)
     await loadJobs()
   }
 
@@ -1163,6 +1168,8 @@ export default function JobsScreen() {
           </View>
         </View>
 
+        <CashToRemitBanner refreshKey={remitTick} onChange={() => setRemitTick(t => t + 1)} />
+
         {/* ERROR */}
 
         {errorMessage ? (
@@ -1327,6 +1334,8 @@ export default function JobsScreen() {
                   key={job.id}
                   job={job}
                   isMine={job.technician_user_id === myId}
+                  remitTick={remitTick}
+                  onRemitted={() => setRemitTick(t => t + 1)}
                   getStatusIcon={getStatusIcon}
                   getStatusColor={getStatusColor}
                   formatDate={formatDate}
@@ -2013,6 +2022,8 @@ export default function JobsScreen() {
 function JobCard({
   job,
   isMine,
+  remitTick,
+  onRemitted,
   getStatusIcon,
   getStatusColor,
   formatDate,
@@ -2047,6 +2058,8 @@ function JobCard({
   accepting: boolean
   working: boolean
   isMine: boolean
+  remitTick: number
+  onRemitted: () => void
   crew: CrewPerson[]
   requests: CrewRequestRow[]
   canChooseCrew: boolean
@@ -2398,6 +2411,8 @@ function JobCard({
               </>
             )
           ) : null}
+
+          {isMine && job.job_type === 'installation' ? <InstallRemit jobId={job.id} refreshKey={remitTick} onChange={onRemitted} /> : null}
 
           {canChooseCrew || onRelease ? (
             <View style={styles.quickGrid}>
