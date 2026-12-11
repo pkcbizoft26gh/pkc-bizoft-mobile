@@ -12,7 +12,27 @@ export function isNetworkError(error: any): boolean {
   return NETWORK_PATTERN.test(String(error?.message ?? error ?? ''))
 }
 
+// Bizoft plan limits (same words as the web's lib/features.ts).
+const PLAN_TEXTS: [string, string][] = [
+  ['customer_limit_reached_signup', 'This business is not taking online sign-ups right now. Please contact them directly.'],
+  ['customer_limit_reached', "Your plan's customer limit is reached. Ask Bizoft to upgrade."],
+  ['feature_not_in_plan', "This feature isn't in your business's plan. Ask Bizoft to upgrade."],
+]
+
+export function planErrorText(error: any): string | null {
+  const message = String(error?.message ?? error ?? '')
+  for (const [key, text] of PLAN_TEXTS) if (message.includes(key)) return text
+  return null
+}
+
+/** True for a refusal because the business's plan lacks the feature (background calls stay quiet). */
+export function isPlanRefusal(error: any): boolean {
+  return String(error?.message ?? error ?? '').includes('feature_not_in_plan')
+}
+
 export function friendlyError(error: any, fallback: string): string {
+  const plan = planErrorText(error)
+  if (plan) return plan
   if (isNetworkError(error)) {
     return 'No internet connection. Check your Wi-Fi or mobile data, then try again.'
   }

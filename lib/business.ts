@@ -14,6 +14,10 @@ export type Business = {
   referral_enabled: boolean
   referral_reward: number
   referral_fee: number
+  /** Bizoft plan name (null = no plan: everything on). */
+  plan_name?: string | null
+  /** Enabled plan features (all of them when the business has no plan). */
+  features?: string[] | null
 }
 
 let cached: Business | null = null
@@ -30,6 +34,11 @@ function publish(b: Business | null, uid: string | null) {
 /** The signed-in person's business, or null before sign-in / while loading. */
 export function currentBusiness() {
   return cached
+}
+
+/** True when the business's Bizoft plan includes the feature. Unknown yet / no plan = true. */
+export function hasFeature(key: string, b: Business | null = cached) {
+  return !b?.features || b.features.includes(key)
 }
 
 /** Business name for messages, receipts and headers; "BIZOFT" until it is known. */

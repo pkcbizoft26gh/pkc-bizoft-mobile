@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { colors, radii, spacing } from '../constants/theme'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
+import { hasFeature, useBusiness } from '@/lib/business'
 import { Alert } from '@/components/AppAlert'
 import { GlassCard } from '@/components/GlassCard'
 
@@ -33,7 +34,14 @@ async function gpsFix() {
   return { lat: fix.coords.latitude, lng: fix.coords.longitude, accuracy: fix.coords.accuracy ?? null }
 }
 
+/** Hidden when the business's plan has no attendance. */
 export function AttendanceCard() {
+  const business = useBusiness()
+  if (!hasFeature('attendance', business)) return null
+  return <AttendanceCardInner />
+}
+
+function AttendanceCardInner() {
   const [mine, setMine] = useState<Mine | null>(null)
   const [busy, setBusy] = useState(false)
   const [scanning, setScanning] = useState<null | 'in' | 'out'>(null)

@@ -14,6 +14,7 @@ import { cachedRole, rememberRole } from '@/lib/roleCache'
 import { registerForPush } from '@/lib/push'
 import { subscribeUnread } from '@/components/NotificationsInbox'
 import { loadPlanCatalog } from '@/lib/plans'
+import { hasFeature, useBusiness } from '@/lib/business'
 
 type UserRole =
   | 'customer'
@@ -82,15 +83,17 @@ const SCREENS: {
   icon: IconName
   activeIcon: IconName
   roles: UserRole[]
+  /** Bizoft plan feature the tab needs (hidden when the business's plan lacks it). */
+  feature?: string
 }[] = [
   { name: 'customer', title: 'Home', icon: 'home-outline', activeIcon: 'home', roles: ['customer'] },
   { name: 'requests', title: 'Requests', icon: 'construct-outline', activeIcon: 'construct', roles: ['customer'] },
-  { name: 'referrals', title: 'Referrals', icon: 'people-outline', activeIcon: 'people', roles: ['customer'] },
+  { name: 'referrals', title: 'Referrals', icon: 'people-outline', activeIcon: 'people', roles: ['customer'], feature: 'referrals' },
   { name: 'profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person', roles: ['customer'] },
   { name: 'technician', title: 'Dashboard', icon: 'speedometer-outline', activeIcon: 'speedometer', roles: ['technician'] },
   { name: 'jobs', title: 'Jobs', icon: 'briefcase-outline', activeIcon: 'briefcase', roles: ['technician'] },
   { name: 'troubleshooting', title: 'Guide', icon: 'git-network-outline', activeIcon: 'git-network', roles: ['technician'] },
-  { name: 'materials', title: 'Materials', icon: 'cube-outline', activeIcon: 'cube', roles: ['technician'] },
+  { name: 'materials', title: 'Materials', icon: 'cube-outline', activeIcon: 'cube', roles: ['technician'], feature: 'inventory' },
   { name: 'technician-profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person', roles: ['technician'] },
   { name: 'collect', title: 'Collect', icon: 'cash-outline', activeIcon: 'cash', roles: ['collector'] },
   { name: 'collections', title: 'My cash', icon: 'receipt-outline', activeIcon: 'receipt', roles: ['collector'] },
@@ -113,6 +116,8 @@ export default function TabsLayout() {
     useState(true)
 
   const [badges, setBadges] = useState<TabBadges>({})
+  // Bizoft plan features decide a few tabs (Materials, Referrals).
+  const business = useBusiness()
 
   // Customers: Home shows how many notifications are new (same count as the bell).
   // Technicians: Dashboard shows the same count as their bell.
@@ -374,7 +379,7 @@ export default function TabsLayout() {
           name={screen.name}
           options={{
             href:
-              !loadingRole && role && screen.roles.includes(role)
+              !loadingRole && role && screen.roles.includes(role) && (!screen.feature || hasFeature(screen.feature, business))
                 ? (`/${screen.name}` as any)
                 : null,
 

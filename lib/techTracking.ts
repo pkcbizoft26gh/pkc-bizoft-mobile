@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as Location from 'expo-location'
 
 import { supabase } from './supabase'
+import { hasFeature } from './business'
 
 const SEND_EVERY_MS = 20000
 
@@ -26,6 +27,8 @@ export function useShareTechLocation(repairIds: string[]) {
       const now = Date.now()
       if (now - lastSent < SEND_EVERY_MS) return
       lastSent = now
+      // No live location when the business's plan has no tracking.
+      if (!hasFeature('tracking')) return
       for (const id of idsRef.current) {
         void supabase
           .rpc('update_tech_location', { p_repair: id, p_lat: coords.latitude, p_lng: coords.longitude })

@@ -1,4 +1,4 @@
-import { friendlyError } from '@/lib/errors'
+import { friendlyError, planErrorText } from '@/lib/errors'
 import React, { useEffect, useRef, useState } from 'react';
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import {
@@ -246,6 +246,12 @@ export default function LoginScreen() {
         const { error: clientError } = await supabase.rpc('ensure_customer_client');
         if (clientError) {
           console.warn('ensure_customer_client failed:', clientError.message);
+          // The business is at its plan's customer limit: say so instead of opening an empty account.
+          if (clientError.message.includes('customer_limit_reached')) {
+            await supabase.auth.signOut();
+            setErrorMessage(planErrorText('customer_limit_reached_signup') ?? 'Sign-ups are closed right now.');
+            return;
+          }
         }
       }
 
