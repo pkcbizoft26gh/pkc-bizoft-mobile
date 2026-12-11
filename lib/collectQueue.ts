@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 
 import { supabase } from '@/lib/supabase'
-import { isNetworkError } from '@/lib/errors'
+import { isNetworkError, planErrorText } from '@/lib/errors'
 
 // Cash a collector took, kept on the phone until it reaches Accounting. With no
 // signal it waits here and goes out when the connection returns. Each one has its
@@ -107,7 +107,7 @@ async function sendOne(item: Collection, userId: string): Promise<Collection> {
     p_client_ref: item.ref,
   })
   if (error) {
-    const failed = { ...next, lastError: error.message }
+    const failed = { ...next, lastError: planErrorText(error) ?? error.message }
     ;(failed as Collection & { networkError?: boolean }).networkError = isNetworkError(error)
     throw Object.assign(new Error(error.message), { item: failed })
   }

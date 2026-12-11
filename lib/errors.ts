@@ -1,6 +1,8 @@
 // Turns raw errors (e.g. "java.net.UnknownHostException ...", "violates row-level
 // security policy", "JWT expired") into text a customer can act on. Messages we wrote
 // ourselves in the database ("You already rated this job.") pass through unchanged.
+import { isLockError, signalLock } from '@/lib/businessLock'
+
 const NETWORK_PATTERN =
   /network request failed|fetch failed|failed to fetch|unknownhost|unable to resolve host|timed? ?out|failed to connect|no address associated|econn|enotfound|aborterror/i
 
@@ -31,6 +33,10 @@ export function isPlanRefusal(error: any): boolean {
 }
 
 export function friendlyError(error: any, fallback: string): string {
+  if (isLockError(error)) {
+    signalLock()
+    return "Your business's Bizoft bill is unpaid, so access is paused. Ask your admin to pay Bizoft."
+  }
   const plan = planErrorText(error)
   if (plan) return plan
   if (isNetworkError(error)) {

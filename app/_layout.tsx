@@ -23,6 +23,7 @@ import { TourOverlay } from '../components/AppTour';
 import { LegalSheet } from '../components/LegalSheet';
 import { Alert, AlertHost } from '../components/AppAlert';
 import { BiometricGate } from '../components/BiometricGate';
+import { BusinessLockGate } from '../components/BusinessLockGate';
 import { installErrorReporter, setCurrentScreen } from '../lib/errorReporter';
 import { APP_NAME } from '@/lib/business'
 
@@ -128,6 +129,7 @@ export default function RootLayout() {
       <OfflineModal />
       <UpdatePrompt />
       <AlertHost />
+      <BusinessLockGate />
       <BiometricGate />
     </ConnectionProvider>
   );

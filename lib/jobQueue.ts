@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 
 import { supabase } from '@/lib/supabase'
-import { isNetworkError } from '@/lib/errors'
+import { friendlyError, isNetworkError, isPlanRefusal } from '@/lib/errors'
 import { uploadJobPhoto, uploadSignature, type Stroke } from '@/lib/jobEvidence'
 
 // Finishing a job with no signal. The technician fills in the checklist, notes,
@@ -200,7 +200,8 @@ export async function submitCompletion(
     })
     if (error) {
       if (isNetworkError(error)) throw error
-      truckProblems.push(error.message)
+      // No truck stock in this business's plan: nothing to update, so it is not a problem.
+      if (!isPlanRefusal(error)) truckProblems.push(friendlyError(error, 'The server did not accept it.'))
     }
     mark({ truck: { ...(progress.truck ?? {}), [line.itemId]: true } })
   }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import { AppState } from 'react-native'
 
 // One app for every business on BIZOFT. The app itself is PKC NetLink (powered by BIZOFT); after
 // sign-in, customer-facing text uses the person's own business (my_business()):
@@ -46,6 +47,8 @@ export function businessName(fallback = APP_NAME) {
   return cached?.name ?? fallback
 }
 
+let lastFetch = 0
+
 export async function loadBusiness(force = false): Promise<Business | null> {
   const { data } = await supabase.auth.getSession()
   const uid = data.session?.user?.id ?? null
@@ -63,7 +66,8 @@ export async function loadBusiness(force = false): Promise<Business | null> {
       const b = row
         ? { ...row, referral_reward: Number(row.referral_reward), referral_fee: Number(row.referral_fee) }
         : null
-      publish(b, uid)
+      lastFetch = Date.now()
+      if (JSON.stringify(b) !== JSON.stringify(cached) || cachedFor !== uid) publish(b, uid)
       return b
     } finally {
       loading = null
@@ -84,6 +88,12 @@ supabase.auth.onAuthStateChange((event) => {
       void loadBusiness(event === 'SIGNED_IN')
     }, 0)
   }
+})
+
+// Coming back to the app re-checks the business (at most once a minute), so a plan change by
+// Bizoft shows without signing out.
+AppState.addEventListener('change', (state) => {
+  if (state === 'active' && cached && Date.now() - lastFetch > 60_000) void loadBusiness(true)
 })
 
 /** Re-renders when the business is known or changes. */
