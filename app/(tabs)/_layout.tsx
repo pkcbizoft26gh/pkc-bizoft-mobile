@@ -303,12 +303,14 @@ export default function TabsLayout() {
   useEffect(() => {
     if (loadingRole || !role) return
     const customerOnly = ['/customer', '/requests', '/referrals', '/profile']
-    const technicianOnly = ['/technician', '/jobs', '/troubleshooting', '/materials', '/technician-profile']
+    const technicianOnly = ['/technician', '/jobs', '/troubleshooting', '/materials', '/technician-profile', '/my-tools']
     const collectorOnly = ['/collect', '/collections']
+    // Staff screens opened from a profile; customers never see them.
+    const staffShared = ['/my-pay']
 
     // Collectors only have their two tabs.
     if (role === 'collector') {
-      if (!collectorOnly.includes(pathname)) router.replace('/collect')
+      if (!collectorOnly.includes(pathname) && !staffShared.includes(pathname)) router.replace('/collect')
       return
     }
     if (collectorOnly.includes(pathname)) {
@@ -318,7 +320,7 @@ export default function TabsLayout() {
 
     if (role === 'technician' && customerOnly.includes(pathname)) {
       router.replace('/technician')
-    } else if (role === 'customer' && technicianOnly.includes(pathname)) {
+    } else if (role === 'customer' && (technicianOnly.includes(pathname) || staffShared.includes(pathname))) {
       router.replace('/customer')
     }
   }, [role, loadingRole, pathname, router])
@@ -418,6 +420,10 @@ export default function TabsLayout() {
         part of the mobile navigation. Accounting uses the separate web
         application.
       */}
+      {/* HR screens (Business plan), opened from the staff profile / collections. */}
+      <Tabs.Screen name="my-pay" options={{ href: null, title: 'My pay' }} />
+      <Tabs.Screen name="my-tools" options={{ href: null, title: 'My tools' }} />
+
       <Tabs.Screen
         name="accounting-profile"
         options={{

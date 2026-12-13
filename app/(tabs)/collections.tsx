@@ -9,6 +9,7 @@ import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
 import { StaffReferralCard } from '@/components/StaffReferralCard'
 import { AttendanceCard } from '@/components/AttendanceCard'
+import { hasFeature, useBusiness } from '@/lib/business'
 
 // What the collector sent in the last 7 days and where each one is, plus the cash
 // they hold that is not remitted yet. "Remit" hands all of it to Accounting as one
@@ -44,6 +45,7 @@ const phDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZ
 export default function CollectionsScreen() {
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const biz = useBusiness()
   const [rows, setRows] = useState<Row[]>([])
   const [name, setName] = useState('')
   const [loading, setLoading] = useState(true)
@@ -160,6 +162,11 @@ ${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent
     >
       <Text style={styles.eyebrow}>COLLECTOR{name ? ` · ${name.toUpperCase()}` : ''}</Text>
       <Text style={styles.title}>My collections</Text>
+      {hasFeature('hr', biz) ? (
+        <Pressable onPress={() => router.push('/my-pay')} style={({ pressed }) => [styles.myPay, pressed && { opacity: 0.7 }]}>
+          <Text style={styles.myPayText}>MY PAY ›</Text>
+        </Pressable>
+      ) : null}
 
       <View style={{ marginBottom: spacing.lg }}>
         <AttendanceCard />
@@ -293,4 +300,6 @@ const styles = StyleSheet.create({
   error: { color: colors.danger, marginTop: spacing.md },
   signOut: { marginTop: spacing.xl, borderColor: colors.danger, borderWidth: 1, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
   signOutText: { color: colors.danger, fontWeight: '800' },
+  myPay: { alignSelf: 'flex-start', marginTop: 8, paddingVertical: 8, paddingHorizontal: 14, borderRadius: radii.round, borderWidth: 1, borderColor: colors.border },
+  myPayText: { color: colors.accent, fontWeight: '800', letterSpacing: 1, fontSize: 12 },
 })

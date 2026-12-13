@@ -20,7 +20,7 @@ import { GlassCard } from '@/components/GlassCard'
 import { StaffReferralCard } from '@/components/StaffReferralCard'
 import { BiometricToggle } from '@/components/BiometricToggle'
 import { PasswordCard } from '@/components/ChangePasswordModal'
-import { APP_NAME, useBusiness } from '@/lib/business'
+import { APP_NAME, hasFeature, useBusiness } from '@/lib/business'
 
 
 // Lets the app tour scroll this screen to the element it points at.
@@ -603,6 +603,19 @@ export default function TechnicianProfileScreen() {
           </View>
         </GlassCard>
 
+        {hasFeature('hr', biz) ? (
+          <View style={styles.hrRow}>
+            <Pressable onPress={() => router.push('/my-pay')} style={({ pressed }) => [styles.hrButton, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="wallet-outline" size={18} color={colors.accent} />
+              <Text style={styles.hrButtonText}>MY PAY</Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/my-tools')} style={({ pressed }) => [styles.hrButton, pressed && { opacity: 0.7 }]}>
+              <Ionicons name="construct-outline" size={18} color={colors.accent} />
+              <Text style={styles.hrButtonText}>MY TOOLS</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
         <StaffReferralCard />
         <PasswordCard email={email} />
         <BiometricToggle />
@@ -997,5 +1010,8 @@ const styles = StyleSheet.create({
     letterSpacing: 1.5,
     marginTop: 18,
     opacity: 0.55
-  }
+  },
+  hrRow: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  hrButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 14, borderRadius: radii.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
+  hrButtonText: { color: colors.text, fontWeight: '800', letterSpacing: 1 },
 })
