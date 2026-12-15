@@ -2194,8 +2194,8 @@ export default function PaymentScreen() {
                     </Text>
 
                     <Text style={styles.listSubtitle}>
-                      {bill.billing_period_start && bill.billing_period_end
-                        ? `${formatDate(bill.billing_period_start)} – ${formatDate(bill.billing_period_end)}`
+                      {bill.bill_date && bill.due_date
+                        ? `${formatDate(bill.bill_date)} – ${formatDate(bill.due_date)}`
                         : bill.bill_type || 'Monthly bill'}
                       {'\n'}
                       {billDates(bill) ?? `Due ${formatDate(bill.due_date)}`}
