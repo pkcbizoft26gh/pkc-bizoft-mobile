@@ -63,6 +63,15 @@ const peso = (n: unknown) =>
 
 const PAYERS = ['The customer', 'Family member', 'Neighbor']
 
+// Today in the Philippines (UTC+8) as YYYY-MM-DD, to compare with a bill's due_date.
+const todayPH = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+
+function dueText(due: string | null) {
+  if (!due) return null
+  const d = new Date(`${due.slice(0, 10)}T00:00:00`)
+  return `Due ${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
+}
+
 // The full unpaid list, saved each time it loads with signal, so a collector with
 // no mobile data can still find the customer. Kept per signed-in collector, only
 // the fields needed to find and collect (no mobile numbers), for 3 days at most,
@@ -418,7 +427,7 @@ export default function CollectScreen() {
                       {bill.customer_name || 'Unnamed customer'}
                     </Text>
                     <Text style={styles.meta} numberOfLines={1}>
-                      {[bill.account_id, bill.bill_id, bill.address].filter(Boolean).join(' · ')}
+                      {[dueText(bill.due_date), bill.address].filter(Boolean).join(' · ')}
                     </Text>
                     {bill.last_visit_outcome && bill.last_visit_at ? (
                       <Text style={styles.visitTag} numberOfLines={1}>
@@ -433,6 +442,10 @@ export default function CollectScreen() {
                       <Text style={[styles.late, { color: colors.warning }]}>Waiting for Accounting</Text>
                     ) : bill.days_overdue > 0 ? (
                       <Text style={styles.late}>{bill.days_overdue} day{bill.days_overdue === 1 ? '' : 's'} late</Text>
+                    ) : bill.due_date && bill.due_date.slice(0, 10) <= todayPH() ? (
+                      <Text style={[styles.late, { color: colors.warning }]}>
+                        {bill.due_date.slice(0, 10) === todayPH() ? 'Due today' : 'Due'}
+                      </Text>
                     ) : (
                       <Text style={[styles.late, { color: colors.muted }]}>Not due yet</Text>
                     )}
