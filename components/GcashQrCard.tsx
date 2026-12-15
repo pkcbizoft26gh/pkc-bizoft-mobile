@@ -3,30 +3,22 @@ import { Image, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Ionicons } from '@expo/vector-icons'
 
 import { colors, radii } from '@/constants/theme'
-import { GCASH_QR_IMAGE, saveGcashQr } from '@/lib/gcash'
+import { QR_WALLETS, qrSteps, savePayQr, type QrMethod } from '@/lib/payQr'
 
-
-const STEPS = [
-  'Tap "Save QR to gallery" below.',
-  'Open the GCash app and tap "QR" (Pay QR).',
-  'Tap the gallery icon (Upload QR) and pick the saved GCash QR.',
-  'Type the exact amount shown here, then confirm the payment.',
-  'Take a screenshot of the GCash receipt. Note the reference number.',
-  'Come back to this app, enter the reference number and attach the receipt.',
-]
-
-/** The payment QR, a button to save it, and how to pay with it in GCash. */
-export function GcashQrCard({ amountText }: { amountText?: string }) {
+/** A payment QR (GCash, Maya, GoTyme or BPI), a button to save it, and how to pay with it. */
+export function PayQrCard({ method, amountText }: { method: QrMethod; amountText?: string }) {
+  const wallet = QR_WALLETS[method]
   return (
     <View style={styles.wrap}>
       {amountText ? <Text style={styles.amount}>{amountText}</Text> : null}
 
       <View style={styles.frame}>
-        <Image source={GCASH_QR_IMAGE} style={styles.image} resizeMode="contain" />
+        <Image source={wallet.image} style={styles.image} resizeMode="contain" accessibilityLabel={`${wallet.label} payment QR`} />
       </View>
+      {method !== 'GCash' ? <Text style={styles.payee}>{wallet.label} · InstaPay QR</Text> : null}
 
       <Pressable
-        onPress={() => void saveGcashQr()}
+        onPress={() => void savePayQr(method)}
         accessibilityRole="button"
         style={({ pressed }) => [styles.save, pressed && { opacity: 0.85 }]}
       >
@@ -36,7 +28,7 @@ export function GcashQrCard({ amountText }: { amountText?: string }) {
 
       <View style={styles.steps}>
         <Text style={styles.stepsTitle}>HOW TO PAY WITH THIS QR</Text>
-        {STEPS.map((step, index) => (
+        {qrSteps(method).map((step, index) => (
           <View key={step} style={styles.stepRow}>
             <View style={styles.stepNumber}>
               <Text style={styles.stepNumberText}>{index + 1}</Text>
@@ -50,11 +42,17 @@ export function GcashQrCard({ amountText }: { amountText?: string }) {
   )
 }
 
+/** The GCash QR card (kept for the screens that only offer GCash). */
+export function GcashQrCard({ amountText }: { amountText?: string }) {
+  return <PayQrCard method="GCash" amountText={amountText} />
+}
+
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', width: '100%' },
   amount: { color: colors.text, fontSize: 22, fontWeight: '900', marginTop: 4 },
   frame: { width: 220, height: 220, marginTop: 10, padding: 10, backgroundColor: '#FFFFFF', borderRadius: radii.md },
   image: { width: '100%', height: '100%' },
+  payee: { color: colors.muted, fontSize: 12, fontWeight: '700', marginTop: 6 },
   save: {
     flexDirection: 'row',
     alignItems: 'center',

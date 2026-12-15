@@ -45,7 +45,8 @@ import {
   todayPH,
   totalBalance,
 } from '@/lib/billing'
-import { GcashQrCard } from '@/components/GcashQrCard'
+import { PayQrCard } from '@/components/GcashQrCard'
+import { isQrMethod, QR_WALLETS, type QrMethod } from '@/lib/payQr'
 import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 import { PAY_ALL, PayBillSheet, type PayPrefill } from '@/components/PayBillSheet'
@@ -239,6 +240,7 @@ export default function PaymentScreen() {
   const [submittingRequest, setSubmittingRequest] =
     useState(false)
   const [showGcashQr, setShowGcashQr] = useState(false)
+  const [qrMethod, setQrMethod] = useState<QrMethod>('GCash')
   const [receiptFor, setReceiptFor] = useState<string | null>(null)
   const [gcashQrPurpose, setGcashQrPurpose] = useState<'balance' | 'plan'>('plan')
   const [gcashQrAmount, setGcashQrAmount] = useState(0)
@@ -270,7 +272,7 @@ export default function PaymentScreen() {
   const [selectedPlan, setSelectedPlan] =
     useState<string | null>(null)
   const [paymentMethod, setPaymentMethod] =
-    useState<'GCash' | 'Bank Transfer' | 'Cash'>('GCash')
+    useState<QrMethod | 'Bank Transfer' | 'Cash'>('GCash')
   const [bankAccountName, setBankAccountName] = useState('')
   const [bankAccountNumber, setBankAccountNumber] = useState('')
   const [paymentProofUri, setPaymentProofUri] = useState<string | null>(null)
@@ -624,12 +626,13 @@ export default function PaymentScreen() {
     }
   }, [selectedPlan, plans, installFee, newCustomer])
 
-  function openGcashQr(amount: number, purpose: 'balance' | 'plan') {
+  function openGcashQr(amount: number, purpose: 'balance' | 'plan', method: QrMethod = 'GCash') {
     if (!Number.isFinite(amount) || amount <= 0) {
-      Alert.alert('No payment due', 'There is no outstanding amount to pay with GCash.')
+      Alert.alert('No payment due', `There is no outstanding amount to pay with ${QR_WALLETS[method].label}.`)
       return
     }
 
+    setQrMethod(method)
     setGcashQrAmount(amount)
     setGcashQrPurpose(purpose)
     setShowGcashQr(true)
@@ -830,8 +833,8 @@ export default function PaymentScreen() {
       return
     }
 
-    if (paymentMethod === 'GCash' && !paymentReference.trim()) {
-      Alert.alert('GCash reference required', 'Enter the reference number from your GCash receipt.')
+    if (isQrMethod(paymentMethod) && !paymentReference.trim()) {
+      Alert.alert(`${QR_WALLETS[paymentMethod].label} reference required`, `Enter the reference number from your ${QR_WALLETS[paymentMethod].app} receipt.`)
       return
     }
 
@@ -840,7 +843,7 @@ export default function PaymentScreen() {
         'Payment proof required',
         paymentMethod === 'Cash'
           ? 'Attach a photo of your cash payment so Accounting can check it.'
-          : 'Attach your GCash receipt so Accounting can check it.',
+          : `Attach your ${isQrMethod(paymentMethod) ? QR_WALLETS[paymentMethod].app : 'payment'} receipt so Accounting can check it.`,
       )
       return
     }
@@ -977,8 +980,8 @@ export default function PaymentScreen() {
         throw new Error('Please enter the GCash mobile number you paid from.')
       }
 
-      if (paymentMethod === 'GCash' && !paymentReference.trim()) {
-        throw new Error('Please enter the GCash transaction reference number after payment.')
+      if (isQrMethod(paymentMethod) && !paymentReference.trim()) {
+        throw new Error(`Please enter the ${QR_WALLETS[paymentMethod].label} transaction reference number after payment.`)
       }
 
       if (paymentMethod !== 'Bank Transfer' && !paymentProofUri) {
@@ -1768,7 +1771,7 @@ export default function PaymentScreen() {
 
               <Text style={styles.fieldLabel}>PAYMENT METHOD</Text>
               <View style={styles.paymentMethodRow}>
-                {(['GCash', 'Cash'] as const).map(method => (
+                {(['GCash', 'Maya', 'GoTyme', 'BPI', 'Cash'] as const).map(method => (
                   <Pressable
                     key={method}
                     onPress={() => {
@@ -1782,7 +1785,15 @@ export default function PaymentScreen() {
                   >
                     <Ionicons
                       name={
-                        method === 'GCash' ? 'phone-portrait-outline' : 'cash-outline'
+                        method === 'GCash'
+                          ? 'phone-portrait-outline'
+                          : method === 'Maya'
+                            ? 'wallet-outline'
+                            : method === 'GoTyme'
+                              ? 'card-outline'
+                              : method === 'BPI'
+                                ? 'business-outline'
+                                : 'cash-outline'
                       }
                       size={17}
                       color={paymentMethod === method ? colors.accent : colors.muted}
@@ -1799,18 +1810,18 @@ export default function PaymentScreen() {
                 ))}
               </View>
 
-              {paymentMethod === 'GCash' ? (
+              {isQrMethod(paymentMethod) ? (
                 <View style={styles.gcashPlanBox}>
                   <View style={styles.gcashPlanIcon}>
                     <Ionicons name="qr-code-outline" size={24} color={colors.accent} />
                   </View>
                   <View style={styles.gcashPlanContent}>
-                    <Text style={styles.gcashPlanTitle}>Pay this plan with GCash</Text>
-                    <Text style={styles.gcashPlanText}>Scan the official {bizName} GCash QR and pay exactly {formatMoney(Number(paymentAmount || 0))}.</Text>
+                    <Text style={styles.gcashPlanTitle}>Pay this plan with {QR_WALLETS[paymentMethod].label}</Text>
+                    <Text style={styles.gcashPlanText}>Scan the official {bizName} {QR_WALLETS[paymentMethod].label} QR and pay exactly {formatMoney(Number(paymentAmount || 0))}.</Text>
                   </View>
-                  <Pressable onPress={() => openGcashQr(Number(paymentAmount || 0), 'plan')} style={({ pressed }) => [styles.gcashPayButton, pressed && styles.pressed]}>
+                  <Pressable onPress={() => openGcashQr(Number(paymentAmount || 0), 'plan', paymentMethod)} style={({ pressed }) => [styles.gcashPayButton, pressed && styles.pressed]}>
                     <Ionicons name="qr-code" size={17} color={colors.bg} />
-                    <Text style={styles.gcashPayButtonText}>Pay with GCash</Text>
+                    <Text style={styles.gcashPayButtonText}>Pay with {QR_WALLETS[paymentMethod].label}</Text>
                   </Pressable>
                 </View>
               ) : null}
@@ -1872,14 +1883,14 @@ export default function PaymentScreen() {
               {paymentMethod !== 'Cash' ? (
                 <>
                   <Text style={styles.fieldLabel}>
-                    {paymentMethod === 'GCash' ? 'GCASH REFERENCE (AFTER PAYMENT)' : 'REFERENCE NUMBER'}
+                    {isQrMethod(paymentMethod) ? `${QR_WALLETS[paymentMethod].label.toUpperCase()} REFERENCE (AFTER PAYMENT)` : 'REFERENCE NUMBER'}
                   </Text>
                   <TextInput
                     value={paymentReference}
                     onChangeText={setPaymentReference}
                     placeholder={
-                      paymentMethod === 'GCash'
-                        ? 'Enter the GCash reference after paying'
+                      isQrMethod(paymentMethod)
+                        ? `Enter the ${QR_WALLETS[paymentMethod].label} reference after paying`
                         : 'Bank transfer reference number'
                     }
                     placeholderTextColor={colors.muted}
@@ -2639,7 +2650,7 @@ export default function PaymentScreen() {
                   <Ionicons name="logo-usd" size={22} color={colors.accent} />
                 </View>
                 <View style={styles.qrModalHeaderText}>
-                  <Text style={styles.qrModalTitle}>Pay with GCash</Text>
+                  <Text style={styles.qrModalTitle}>Pay with {QR_WALLETS[qrMethod].label}</Text>
                   <Text style={styles.qrModalSubtitle}>{bizName} Business Payment</Text>
                 </View>
                 <Pressable onPress={() => setShowGcashQr(false)} style={styles.qrCloseButton}>
@@ -2652,14 +2663,14 @@ export default function PaymentScreen() {
                 <Text style={styles.qrAmount}>{formatMoney(gcashQrAmount)}</Text>
               </View>
 
-              <GcashQrCard />
+              <PayQrCard method={qrMethod} />
 
-              <Pressable onPress={() => { setShowGcashQr(false); setPaymentMethod('GCash'); }} style={({ pressed }) => [styles.paidButton, pressed && styles.pressed]}>
+              <Pressable onPress={() => { setShowGcashQr(false); setPaymentMethod(qrMethod); }} style={({ pressed }) => [styles.paidButton, pressed && styles.pressed]}>
                 <Ionicons name="checkmark-circle-outline" size={18} color={colors.accent} />
-                <Text style={styles.paidButtonText}>I've Completed the GCash Payment</Text>
+                <Text style={styles.paidButtonText}>I've Completed the {QR_WALLETS[qrMethod].label} Payment</Text>
               </Pressable>
 
-              <Text style={styles.qrSecurityText}>Payment is only recorded as paid after Accounting verifies the GCash transaction. Do not upload a fake receipt or mark a bill paid yourself.</Text>
+              <Text style={styles.qrSecurityText}>Payment is only recorded as paid after Accounting verifies the {QR_WALLETS[qrMethod].label} transaction. Do not upload a fake receipt or mark a bill paid yourself.</Text>
             </ScrollView>
           </View>
         </Modal>

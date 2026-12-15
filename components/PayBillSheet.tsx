@@ -31,7 +31,8 @@ import {
   uploadReceipt,
 } from '@/lib/billing'
 import { isNetworkError, useConnection } from '@/lib/connection'
-import { GcashQrCard } from '@/components/GcashQrCard'
+import { PayQrCard } from '@/components/GcashQrCard'
+import { isQrMethod, QR_WALLETS } from '@/lib/payQr'
 import { supabase } from '@/lib/supabase'
 
 /** Pass as `initialBillId` to open the sheet on "All bills" (one receipt for the total). */
@@ -60,6 +61,9 @@ type Props = {
 const METHODS: { key: PayMethod; icon: keyof typeof Ionicons.glyphMap }[] = [
   // Bank Transfer is still accepted by the database; add it here to offer it again.
   { key: 'GCash', icon: 'phone-portrait-outline' },
+  { key: 'Maya', icon: 'wallet-outline' },
+  { key: 'GoTyme', icon: 'card-outline' },
+  { key: 'BPI', icon: 'business-outline' },
   { key: 'Cash', icon: 'cash-outline' },
 ]
 
@@ -187,8 +191,8 @@ export function PayBillSheet({
     }
     if (method === 'Bank Transfer' && !bank.trim()) return 'Enter the bank name.'
     if (method !== 'Cash' && !reference.trim()) {
-      return method === 'GCash'
-        ? 'Enter the reference number shown on your GCash receipt.'
+      return isQrMethod(method)
+        ? `Enter the reference number shown on your ${QR_WALLETS[method].app} receipt.`
         : 'Enter the bank transfer reference number.'
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(new Date(`${date}T00:00:00`).getTime())) {
@@ -387,17 +391,17 @@ export function PayBillSheet({
                 ))}
               </View>
 
-              {method === 'GCash' ? (
+              {isQrMethod(method) ? (
                 <View style={styles.qrBox}>
                   <Pressable onPress={() => setShowQr((value) => !value)} style={styles.qrToggle}>
                     <Ionicons name="qr-code-outline" size={20} color={colors.accent} />
                     <Text style={styles.qrToggleText}>
-                      {showQr ? 'Hide the GCash QR' : 'Not paid yet? Show the GCash QR'}
+                      {showQr ? `Hide the ${QR_WALLETS[method].label} QR` : `Not paid yet? Show the ${QR_WALLETS[method].label} QR`}
                     </Text>
                     <Ionicons name={showQr ? 'chevron-up' : 'chevron-down'} size={16} color={colors.muted} />
                   </Pressable>
                   {showQr ? (
-                    <GcashQrCard amountText={peso(amount > 0 ? amount : maxAmount)} />
+                    <PayQrCard method={method} amountText={peso(amount > 0 ? amount : maxAmount)} />
                   ) : null}
                 </View>
               ) : null}
