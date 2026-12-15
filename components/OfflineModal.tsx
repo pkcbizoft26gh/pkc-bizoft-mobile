@@ -16,7 +16,7 @@ export function OfflineModal() {
     return (
       <View style={styles.strip} pointerEvents="none" accessibilityRole="alert">
         <Ionicons name="cloud-offline-outline" size={14} color="#001018" />
-        <Text style={styles.stripText}>Offline mode. Finished jobs send when you are back online.</Text>
+        <Text style={styles.stripText}>Offline mode. Your work sends by itself when you are back online.</Text>
       </View>
     )
   }
@@ -69,7 +69,7 @@ export function OfflineModal() {
               accessibilityLabel="Continue working offline"
               style={({ pressed }) => [styles.linkButton, pressed && styles.buttonPressed]}
             >
-              <Text style={styles.linkText}>Continue offline (finish jobs)</Text>
+              <Text style={styles.linkText}>Continue offline</Text>
             </Pressable>
           ) : null}
         </View>

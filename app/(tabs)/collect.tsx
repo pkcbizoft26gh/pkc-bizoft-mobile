@@ -17,6 +17,7 @@ import {
 import * as ImagePicker from 'expo-image-picker'
 import { Ionicons } from '@expo/vector-icons'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useFocusEffect } from 'expo-router'
 
 import { colors, radii, spacing, type } from '../../constants/theme'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -104,7 +105,24 @@ function matches(bill: OpenBill, term: string) {
 
 export default function CollectScreen() {
   const insets = useSafeAreaInsets()
-  const { isOnline } = useConnection()
+  const { isOnline, setOfflineWorkAvailable, workingOffline, continueOffline } = useConnection()
+
+  // Collecting works with no signal (saved list + queued payments), so the "No Internet"
+  // pop-up must not block this screen (PKC 2026-12-15): step aside by itself while it is open.
+  const [focused, setFocused] = useState(false)
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true)
+      setOfflineWorkAvailable(true)
+      return () => {
+        setFocused(false)
+        setOfflineWorkAvailable(false)
+      }
+    }, [setOfflineWorkAvailable]),
+  )
+  useEffect(() => {
+    if (focused && !isOnline && !workingOffline) continueOffline()
+  }, [focused, isOnline, workingOffline, continueOffline])
 
   const [bills, setBills] = useState<OpenBill[]>([])
   const [search, setSearch] = useState('')

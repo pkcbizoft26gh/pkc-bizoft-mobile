@@ -5,7 +5,7 @@ import { currentLineId } from './currentLine'
 // One place that knows how a bill's amount, payments and balance fit together,
 // so Home, Plan & Bills, reminders and the inbox always agree.
 
-export type PayMethod = 'GCash' | 'Bank Transfer' | 'Cash'
+export type PayMethod = 'GCash' | 'Maya' | 'GoTyme' | 'BPI' | 'Bank Transfer' | 'Cash'
 
 export type BillRow = {
   id: string
