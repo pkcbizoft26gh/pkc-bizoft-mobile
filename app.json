@@ -56,6 +56,13 @@
     },
     "experiments": {
       "baseUrl": "/app"
+    },
+    "owner": "pkc-netlink",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0a256291-d5ab-4062-a0ca-ce20ad276a2a"
+      }
     }
   }
 }
