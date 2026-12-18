@@ -40,6 +40,7 @@ import { Alert } from '@/components/AppAlert'
 import { SignaturePad } from '@/components/SignaturePad'
 import { InstallRemit } from '@/components/InstallRemit'
 import { CashToRemitBanner } from '@/components/CashToRemitBanner'
+import { QtyInput } from '@/components/QtyInput'
 import { takePhoto, uploadJobPhoto, uploadSignature, type Stroke } from '@/lib/jobEvidence'
 import { planLabel } from '../../lib/plans'
 import { useShareTechLocation } from '../../lib/techTracking'
@@ -1820,23 +1821,12 @@ export default function JobsScreen() {
                       <Text style={[styles.checkText, { color: colors.text }]} numberOfLines={1}>
                         {item.name} <Text style={{ color: colors.muted }}>({item.quantity} on truck)</Text>
                       </Text>
-                      <Pressable
-                        onPress={() => setTruckUsed(prev => ({ ...prev, [item.item_id]: Math.max(0, (prev[item.item_id] ?? 0) - 1) }))}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Use one less ${item.name}`}
-                        style={styles.stepBtn}
-                      >
-                        <Ionicons name="remove" size={18} color={colors.accent} />
-                      </Pressable>
-                      <Text style={styles.stepValue}>{used}</Text>
-                      <Pressable
-                        onPress={() => setTruckUsed(prev => ({ ...prev, [item.item_id]: Math.min(item.quantity, (prev[item.item_id] ?? 0) + 1) }))}
-                        accessibilityRole="button"
-                        accessibilityLabel={`Use one more ${item.name}`}
-                        style={styles.stepBtn}
-                      >
-                        <Ionicons name="add" size={18} color={colors.accent} />
-                      </Pressable>
+                      <QtyInput
+                        value={used}
+                        max={item.quantity}
+                        label={item.name}
+                        onChange={(n) => setTruckUsed(prev => ({ ...prev, [item.item_id]: n }))}
+                      />
                     </View>
                   )
                 })}
@@ -1853,33 +1843,14 @@ export default function JobsScreen() {
                     <Text style={[styles.checkText, { color: colors.text }]} numberOfLines={1}>
                       {line.name} <Text style={{ color: colors.muted }}>({line.max} {line.unit || ''} in store)</Text>
                     </Text>
-                    <Pressable
-                      onPress={() =>
-                        setStoreUse((prev) =>
-                          prev
-                            .map((x) => (x.itemId === line.itemId ? { ...x, qty: x.qty - 1 } : x))
-                            .filter((x) => x.qty > 0),
-                        )
+                    <QtyInput
+                      value={line.qty}
+                      max={line.max}
+                      label={line.name}
+                      onChange={(n) =>
+                        setStoreUse((prev) => prev.map((x) => (x.itemId === line.itemId ? { ...x, qty: n } : x)))
                       }
-                      accessibilityRole="button"
-                      accessibilityLabel={`Use one less ${line.name}`}
-                      style={styles.stepBtn}
-                    >
-                      <Ionicons name="remove" size={18} color={colors.accent} />
-                    </Pressable>
-                    <Text style={styles.stepValue}>{line.qty}</Text>
-                    <Pressable
-                      onPress={() =>
-                        setStoreUse((prev) =>
-                          prev.map((x) => (x.itemId === line.itemId ? { ...x, qty: Math.min(x.max, x.qty + 1) } : x)),
-                        )
-                      }
-                      accessibilityRole="button"
-                      accessibilityLabel={`Use one more ${line.name}`}
-                      style={styles.stepBtn}
-                    >
-                      <Ionicons name="add" size={18} color={colors.accent} />
-                    </Pressable>
+                    />
                   </View>
                 ))}
                 <Pressable onPress={() => setStorePicker(true)} accessibilityRole="button" style={styles.checkRow}>
@@ -2454,24 +2425,7 @@ function JobCard({
 }
 
 const styles = StyleSheet.create({
-  stepBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    borderWidth: 1,
-    borderColor: colors.accentDark,
-    backgroundColor: colors.accentSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
-  stepValue: {
-    color: colors.white,
-    fontSize: 16,
-    fontWeight: '900',
-    minWidth: 22,
-    textAlign: 'center',
-  },
 
   checkRow: {
     flexDirection: 'row',
