@@ -33,9 +33,10 @@ import * as Location from 'expo-location'
 import { colors } from '../../constants/theme'
 import { GlassCard } from '../../components/GlassCard'
 import { SectionTabs } from '../../components/SectionTabs'
+import RouterLinePanel from '@/components/RouterLinePanel'
 import { supabase } from '@/lib/supabase'
 import { planLabel } from '../../lib/plans'
-import { APP_NAME, useBusiness } from '@/lib/business'
+import { APP_NAME, useBusiness, hasFeature } from '@/lib/business'
 
 type Client = {
   id: string
@@ -91,9 +92,24 @@ export default function ClientDetailsScreen() {
     : params.id
 
   const [openJobId, setOpenJobId] = useState<string | null>(null)
-  const [section, setSection] = useState<'details' | 'location' | 'repairs'>('details')
+  const [section, setSection] = useState<'details' | 'location' | 'repairs' | 'network'>('details')
   const [fullAddress, setFullAddress] = useState<string | null>(null)
   const [myId, setMyId] = useState<string | null>(null)
+  const [isAdmin, setIsAdmin] = useState(false)
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser()
+      if (!user) return
+      const { data } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle()
+      if (alive) setIsAdmin((data as { role?: string } | null)?.role === 'admin')
+    })()
+    return () => {
+      alive = false
+    }
+  }, [])
   const [openJob, setOpenJob] = useState<Repair | null>(null)
   const [crew, setCrew] = useState<CrewPerson[]>([])
   const [accepting, setAccepting] = useState(false)
@@ -1250,10 +1266,15 @@ export default function ClientDetailsScreen() {
             { key: 'details', label: 'Details' },
             { key: 'location', label: 'Location' },
             { key: 'repairs', label: 'Repairs', count: repairs.length },
+            ...(isAdmin && hasFeature('router', biz) ? [{ key: 'network' as const, label: 'Network' }] : []),
           ]}
           value={section}
           onChange={setSection}
         />
+
+        {section === 'network' && isAdmin && hasFeature('router', biz) && client && (
+          <RouterLinePanel clientId={client.id} tenantId={client.tenant_id} />
+        )}
 
         {section === 'details' && (
         <>
