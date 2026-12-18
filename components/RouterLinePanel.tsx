@@ -1,7 +1,8 @@
-import React, { useCallback, useEffect, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { colors } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
+import { Alert } from '@/components/AppAlert'
 import { supabase } from '@/lib/supabase'
 import { ACTION_LABELS, queueDeviceCommand, type LineAction } from '@/lib/routerCommands'
 
@@ -56,6 +57,8 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [featureBlocked, setFeatureBlocked] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const aliveRef = useRef(true)
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const load = useCallback(async () => {
     let q = supabase
@@ -64,6 +67,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
       .eq('client_id', clientId)
     if (tenantId) q = q.eq('tenant_id', tenantId)
     const { data: svc, error } = await q
+    if (!aliveRef.current) return
     if (error) {
       if ((error.message || '').toLowerCase().includes('feature_not_in_plan')) setFeatureBlocked(true)
       setLoaded(true)
@@ -85,6 +89,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
         .order('name')
       deviceRows = (dev || []) as DeviceRow[]
     }
+    if (!aliveRef.current) return
     setDeviceList(deviceRows)
     const devMap: Record<string, DeviceRow> = {}
     for (const d of deviceRows) devMap[d.id] = d
@@ -127,13 +132,29 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
         .in('client_service_id', serviceIds)
         .order('created_at', { ascending: false })
         .limit(30)
+      if (!aliveRef.current) return
       setCommands((cmds || []) as CommandRow[])
     }
-    setLoaded(true)
+    if (aliveRef.current) setLoaded(true)
   }, [clientId, tenantId])
 
+  const scheduleReload = useCallback(
+    (ms: number) => {
+      if (reloadTimer.current) clearTimeout(reloadTimer.current)
+      reloadTimer.current = setTimeout(() => {
+        if (aliveRef.current) load()
+      }, ms)
+    },
+    [load]
+  )
+
   useEffect(() => {
+    aliveRef.current = true
     load()
+    return () => {
+      aliveRef.current = false
+      if (reloadTimer.current) clearTimeout(reloadTimer.current)
+    }
   }, [load])
 
   const optsFor = (line: ServiceRow): PlanOption[] => {
@@ -148,7 +169,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
   const hasSecret = (line: ServiceRow): boolean =>
     Boolean(line.device_id && line.pppoe_name && secretKeys.has(`${line.device_id}|${line.pppoe_name}`))
 
-  const act = async (line: ServiceRow, action: LineAction, planId?: string) => {
+  const runAct = async (line: ServiceRow, action: LineAction, planId?: string) => {
     if (!line.device_id || !line.pppoe_name) return
     let desiredProfile: string | null | undefined
     if (action === 'reconnect' || action === 'create') desiredProfile = profileFor(line)?.profile_name
@@ -172,7 +193,28 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
         ? { ok: true, text: `${ACTION_LABELS[action]} queued. The gateway applies it shortly.` }
         : { ok: false, text: res.error || 'Could not queue the command.' }
     )
-    if (res.ok) setTimeout(load, 1500)
+    if (res.ok) scheduleReload(1500)
+  }
+
+  // Confirm before queuing a real command on a live customer line (a plan chip is a
+  // single tap, so this guards against mis-taps re-profiling / cutting a customer).
+  const act = (line: ServiceRow, action: LineAction, planId?: string) => {
+    if (!line.device_id || !line.pppoe_name) {
+      setMessage({ ok: false, text: 'Set a PPPoE username on the Details tab before controlling this line.' })
+      return
+    }
+    const label = ACTION_LABELS[action]
+    const dev = devices[line.device_id]?.name || 'its router'
+    Alert.alert(`${label}?`, `${label} "${line.pppoe_name}" on ${dev}?`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: label,
+        style: action === 'disconnect' || action === 'suspend' ? 'destructive' : 'default',
+        onPress: () => {
+          void runAct(line, action, planId)
+        },
+      },
+    ])
   }
 
   const setDevice = async (line: ServiceRow, deviceId: string) => {
@@ -186,7 +228,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
       return
     }
     setMessage({ ok: true, text: `Router set to ${devices[deviceId]?.name || 'the selected core'}. Set the uplink group, then Provision.` })
-    setTimeout(load, 300)
+    scheduleReload(300)
   }
 
   const setGroup = async (line: ServiceRow, group: string) => {
@@ -200,7 +242,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
       return
     }
     setMessage({ ok: true, text: `Uplink group set to ${group}. Reconnect or change the plan to apply it on the router.` })
-    setTimeout(load, 300)
+    scheduleReload(300)
   }
 
   if (!loaded)
@@ -224,12 +266,13 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
         const group = line.group_code || 'G1'
         const recent = commands.filter((c) => c.client_service_id === line.id).slice(0, 5)
         const working = busy === line.id
+        const canAct = linked && Boolean(line.pppoe_name) // every command needs a device + a pppoe username
 
         return (
           <GlassCard key={line.id} style={s.card}>
             <View style={s.headerRow}>
               <Text style={s.pppoe}>{line.pppoe_name || '(no PPPoE name)'}</Text>
-              <Text style={[s.status, { color: toneColor(line.status) }]}>
+              <Text style={[s.status, { color: toneColor(line.status || line.installation_status) }]}>
                 {(line.status || line.installation_status || 'unknown').toUpperCase()}
               </Text>
             </View>
@@ -258,6 +301,10 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
               </View>
             )}
 
+            {linked && !line.pppoe_name && (
+              <Text style={s.hintWarn}>Set a PPPoE username on the Details tab to enable these controls.</Text>
+            )}
+
             {linked && (
               <View style={s.rowGroup}>
                 <Text style={s.fieldLabel}>Uplink group</Text>
@@ -284,7 +331,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
                     return (
                       <Pressable
                         key={o.plan_id}
-                        disabled={working}
+                        disabled={working || !line.pppoe_name}
                         onPress={() => {
                           if (!on) act(line, 'change_profile', o.plan_id)
                         }}
@@ -305,17 +352,17 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
                   <Text style={s.btnPrimaryText}>{ACTION_LABELS.create}</Text>
                 </Pressable>
               )}
-              <Pressable disabled={!linked || working} onPress={() => act(line, 'suspend')} style={[s.btn, (!linked || working) && s.btnDisabled]}>
+              <Pressable disabled={!canAct || working} onPress={() => act(line, 'suspend')} style={[s.btn, (!canAct || working) && s.btnDisabled]}>
                 <Text style={s.btnText}>{ACTION_LABELS.suspend}</Text>
               </Pressable>
               <Pressable
-                disabled={!linked || !planProfile || working}
+                disabled={!canAct || !planProfile || working}
                 onPress={() => act(line, 'reconnect')}
-                style={[s.btn, (!linked || !planProfile || working) && s.btnDisabled]}
+                style={[s.btn, (!canAct || !planProfile || working) && s.btnDisabled]}
               >
                 <Text style={s.btnText}>{ACTION_LABELS.reconnect}</Text>
               </Pressable>
-              <Pressable disabled={!linked || working} onPress={() => act(line, 'disconnect')} style={[s.btn, (!linked || working) && s.btnDisabled]}>
+              <Pressable disabled={!canAct || working} onPress={() => act(line, 'disconnect')} style={[s.btn, (!canAct || working) && s.btnDisabled]}>
                 <Text style={s.btnText}>{ACTION_LABELS.disconnect}</Text>
               </Pressable>
               {working && <ActivityIndicator color={colors.accent} style={{ marginLeft: 6 }} />}
@@ -359,6 +406,7 @@ const s = StyleSheet.create({
   chipText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
   chipTextOn: { color: colors.accent },
   hint: { color: colors.muted, fontSize: 11, marginTop: 6 },
+  hintWarn: { color: colors.warning, fontSize: 12, marginBottom: 12 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center', marginTop: 4 },
   btn: { paddingVertical: 10, paddingHorizontal: 14, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.cardLight },
   btnText: { color: colors.text, fontSize: 13, fontWeight: '700' },

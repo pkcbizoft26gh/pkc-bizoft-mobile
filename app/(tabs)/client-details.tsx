@@ -1272,7 +1272,7 @@ export default function ClientDetailsScreen() {
           onChange={setSection}
         />
 
-        {section === 'network' && isAdmin && client && (
+        {section === 'network' && isAdmin && hasFeature('router', biz) && client && (
           <RouterLinePanel clientId={client.id} tenantId={client.tenant_id} />
         )}
 
