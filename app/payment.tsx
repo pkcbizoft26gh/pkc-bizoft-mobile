@@ -49,6 +49,7 @@ import { PayQrCard } from '@/components/GcashQrCard'
 import { isQrMethod, QR_WALLETS, type QrMethod } from '@/lib/payQr'
 import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
+import { InstallFeeDueCard } from '@/components/InstallFeeDueCard'
 import { PAY_ALL, PayBillSheet, type PayPrefill } from '@/components/PayBillSheet'
 import { ReceiptModal } from '@/components/ReceiptModal'
 import { useLiveRefresh } from '@/lib/live'
@@ -597,6 +598,21 @@ export default function PaymentScreen() {
   // later on the fixed schedule, and no bills show until the installation is signed off.
   const newCustomer = isNewCustomer(client)
   const installFee = newCustomer ? (liveInstallFee ?? 0) : 0
+
+  // Installed but the one-time installation fee is still unpaid (install request
+  // left at "Installed - payment pending" — e.g. the first payment was withdrawn
+  // or rejected). The new-customer payment form is hidden once the account is
+  // active+installed, so this lets them re-pay the fee. See InstallFeeDueCard.
+  const installPendingRequest = useMemo(
+    () => requests.find((r) => (r.status || '').toLowerCase() === 'installed - payment pending') || null,
+    [requests],
+  )
+  const installFeePaymentPending = useMemo(
+    () =>
+      !!installPendingRequest &&
+      submissions.some((s) => s.service_request_id === installPendingRequest.id && s.status === 'Pending'),
+    [installPendingRequest, submissions],
+  )
 
 
   const serviceLocation =
@@ -1257,6 +1273,15 @@ export default function PaymentScreen() {
               </Text>
             </Pressable>
           </GlassCard>
+        ) : null}
+
+        {client?.id && installPendingRequest && (installFeePaymentPending || (liveInstallFee ?? 0) > 0) ? (
+          <InstallFeeDueCard
+            clientId={client.id}
+            fee={liveInstallFee ?? 0}
+            pending={installFeePaymentPending}
+            onPaid={loadPaymentData}
+          />
         ) : null}
 
         {overdueBills.length > 0 || client?.disconnection_flag ? (
