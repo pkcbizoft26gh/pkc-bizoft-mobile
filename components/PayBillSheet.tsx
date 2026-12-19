@@ -60,11 +60,14 @@ type Props = {
 
 const METHODS: { key: PayMethod; icon: keyof typeof Ionicons.glyphMap }[] = [
   // Bank Transfer is still accepted by the database; add it here to offer it again.
+  // Cash is intentionally NOT offered for bill payments: a customer-to-accounting
+  // payment has no one to hand the cash to and needs a collector. (The one-time
+  // installation fee still offers Cash, paid to the technician on site -- see
+  // app/payment.tsx.)
   { key: 'GCash', icon: 'phone-portrait-outline' },
   { key: 'Maya', icon: 'wallet-outline' },
   { key: 'GoTyme', icon: 'card-outline' },
   { key: 'BPI', icon: 'business-outline' },
-  { key: 'Cash', icon: 'cash-outline' },
 ]
 
 /** Bottom sheet where a customer sends proof of payment for a monthly bill. */
