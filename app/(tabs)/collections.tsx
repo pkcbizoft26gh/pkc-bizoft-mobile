@@ -2,28 +2,22 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import * as ImagePicker from 'expo-image-picker'
+import { Ionicons } from '@expo/vector-icons'
 
 import { colors, radii, spacing, type } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
+import { photoBytes } from '@/lib/photoBytes'
 import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
 import { Alert } from '@/components/AppAlert'
 import { StaffReferralCard } from '@/components/StaffReferralCard'
 import { AttendanceCard } from '@/components/AttendanceCard'
 
-// What the collector sent in the last 7 days and where each one is, plus the cash
-// they hold that is not remitted yet. "Remit" hands all of it to Accounting as one
-// remittance; Accounting counts it and marks it received (or short).
-
-type Remittance = {
-  id: string
-  amount: number
-  payments: number
-  status: 'submitted' | 'received' | 'short'
-  received_amount: number | null
-  note: string | null
-  created_at: string
-}
+// What the collector sent in the last 7 days and where each one is. Each collected
+// bill is remitted ONE AT A TIME: hand the cash to Accounting, press Remit on that
+// bill and take a photo of the money. Accounting sees the photo and verifies that
+// bill. (No more one big "Remit all" button.)
 
 type Row = {
   id: string
@@ -35,12 +29,18 @@ type Row = {
   status: string | null
   reject_reason: string | null
   receipt_number: string | null
+  client_id: string | null
+  remit_at: string | null
+  remit_proof_path: string | null
 }
 
 const peso = (n: unknown) =>
   `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 const phDay = (iso: string) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Manila' })
+
+const isVerified = (s: string | null) => /verif/i.test(s || '')
+const isRejected = (s: string | null) => /reject/i.test(s || '')
 
 export default function CollectionsScreen() {
   const insets = useSafeAreaInsets()
@@ -50,28 +50,15 @@ export default function CollectionsScreen() {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [error, setError] = useState('')
-  const [unremitted, setUnremitted] = useState({ payments: 0, amount: 0 })
-  const [remits, setRemits] = useState<Remittance[]>([])
-  const [remitting, setRemitting] = useState(false)
+  const [busyId, setBusyId] = useState<string | null>(null)
 
   const load = useCallback(async (pull = false) => {
     if (pull) setRefreshing(true)
     setError('')
     try {
-      const [{ data, error: rpcError }, { data: held }, { data: history }] = await Promise.all([
-        supabase.rpc('my_collections', { p_days: 7 }),
-        supabase.rpc('my_unremitted'),
-        supabase
-          .from('collector_remittances')
-          .select('id, amount, payments, status, received_amount, note, created_at')
-          .order('created_at', { ascending: false })
-          .limit(10),
-      ])
+      const { data, error: rpcError } = await supabase.rpc('my_collections', { p_days: 7 })
       if (rpcError) throw rpcError
       setRows((data || []) as Row[])
-      const h = (Array.isArray(held) ? held[0] : held) as { payments?: number; amount?: number } | null
-      setUnremitted({ payments: Number(h?.payments || 0), amount: Number(h?.amount || 0) })
-      setRemits((history || []) as Remittance[])
     } catch (err) {
       setError(friendlyError(err, 'Could not load your collections. Pull down to try again.'))
     } finally {
@@ -95,41 +82,47 @@ export default function CollectionsScreen() {
 
   const today = useMemo(() => {
     const day = phDay(new Date().toISOString())
-    const mine = rows.filter((r) => phDay(r.created_at) === day && !/reject/i.test(r.status || ''))
+    const mine = rows.filter((r) => phDay(r.created_at) === day && !isRejected(r.status))
     return {
       count: mine.length,
       total: mine.reduce((sum, r) => sum + Number(r.amount || 0), 0),
     }
   }, [rows])
 
-  async function remit() {
-    const unsent = (await queuedCollections()).length
-    Alert.alert(
-      `Remit ${peso(unremitted.amount)}?`,
-      `Hand ${peso(unremitted.amount)} cash (${unremitted.payments} payment${unremitted.payments === 1 ? '' : 's'}) to Accounting now. They count it and confirm.` +
-        (unsent > 0 ? `
+  const toRemit = useMemo(
+    () => rows.filter((r) => !isVerified(r.status) && !isRejected(r.status) && !r.remit_at).length,
+    [rows],
+  )
 
-${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent, so not included. Remit those later.` : ''),
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Remit',
-          onPress: async () => {
-            setRemitting(true)
-            try {
-              const { error: rpcError } = await supabase.rpc('collector_remit')
-              if (rpcError) throw rpcError
-              await load()
-              Alert.alert('Remitted', 'Give the cash to Accounting. You will see "Received" here once they count it.')
-            } catch (err) {
-              Alert.alert('Could not remit', friendlyError(err, 'Please try again.'))
-            } finally {
-              setRemitting(false)
-            }
-          },
-        },
-      ],
-    )
+  async function remitBill(row: Row) {
+    try {
+      const permission = await ImagePicker.requestCameraPermissionsAsync()
+      if (!permission.granted) {
+        Alert.alert('Camera needed', 'Allow the camera to take the remit photo.')
+        return
+      }
+      // Camera only: a photo from the gallery could be an old one.
+      const result = await ImagePicker.launchCameraAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.7 })
+      if (result.canceled || !result.assets?.[0]?.uri) return
+
+      setBusyId(row.id)
+      const { data: session } = await supabase.auth.getSession()
+      const uid = session.session?.user.id
+      if (!uid) throw new Error('Your session ended. Sign in again, then retry.')
+      if (!row.client_id) throw new Error('This bill is missing its customer. Pull down to refresh, then retry.')
+      const bytes = await photoBytes(result.assets[0].uri, 1600, 0.7)
+      const path = `${uid}/${row.client_id}/remit-${row.id}-${Date.now()}.jpg`
+      const up = await supabase.storage.from('payment-proofs').upload(path, bytes, { contentType: 'image/jpeg', upsert: false })
+      if (up.error) throw up.error
+      const { error: rpcError } = await supabase.rpc('set_remit_proof', { p_submission: row.id, p_path: path })
+      if (rpcError) throw rpcError
+      Alert.alert('Remit sent', 'Accounting can now see your photo and verify this bill.')
+      await load()
+    } catch (err) {
+      Alert.alert('Could not send the remit', friendlyError(err, 'Please try again.'))
+    } finally {
+      setBusyId(null)
+    }
   }
 
   async function signOut() {
@@ -173,55 +166,18 @@ ${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent
           {today.count} payment{today.count === 1 ? '' : 's'}
         </Text>
         <View style={styles.divider} />
-        <Text style={styles.sumLabel}>NOT YET REMITTED</Text>
-        <Text style={[styles.sumValue, { color: unremitted.amount > 0 ? colors.warning : colors.success }]}>{peso(unremitted.amount)}</Text>
-        {unremitted.amount > 0 ? (
-          <>
-            <Text style={styles.reminder}>
-              {unremitted.payments} payment{unremitted.payments === 1 ? '' : 's'}. Hand the cash to Accounting today and press Remit.
-            </Text>
-            <Pressable
-              onPress={() => void remit()}
-              disabled={remitting}
-              style={[styles.remitBtn, remitting && { opacity: 0.6 }]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.remitText}>{remitting ? 'Remitting…' : `Remit ${peso(unremitted.amount)} to Accounting`}</Text>
-            </Pressable>
-          </>
-        ) : (
-          <Text style={styles.sumMeta}>All your cash is remitted.</Text>
-        )}
+        <Text style={styles.sumLabel}>STILL TO REMIT</Text>
+        <Text style={[styles.sumValue, { color: toRemit > 0 ? colors.warning : colors.success }]}>
+          {toRemit} bill{toRemit === 1 ? '' : 's'}
+        </Text>
+        <Text style={styles.sumMeta}>
+          {toRemit > 0
+            ? 'Hand the cash to Accounting, then press Remit on each bill below and take a photo of it.'
+            : 'All your collected cash is remitted.'}
+        </Text>
       </View>
 
-      {remits.length > 0 && (
-        <>
-          <Text style={styles.section}>REMITTANCES</Text>
-          {remits.map((r) => {
-            const label =
-              r.status === 'received'
-                ? 'Received ✓'
-                : r.status === 'short'
-                  ? `Short — received ${peso(r.received_amount)}`
-                  : 'Waiting for Accounting'
-            const color = r.status === 'received' ? colors.success : r.status === 'short' ? colors.danger : colors.warning
-            return (
-              <View key={r.id} style={styles.row}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.name}>{peso(r.amount)}</Text>
-                  <Text style={styles.meta}>
-                    {new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })} · {r.payments} payment
-                    {r.payments === 1 ? '' : 's'}
-                  </Text>
-                  {r.note ? <Text style={[styles.meta, { color: colors.danger }]}>{r.note}</Text> : null}
-                </View>
-                <Text style={[styles.status, { color }]}>{label}</Text>
-              </View>
-            )
-          })}
-          <Text style={styles.section}>PAYMENTS (LAST 7 DAYS)</Text>
-        </>
-      )}
+      <Text style={styles.section}>COLLECTED (LAST 7 DAYS)</Text>
 
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
@@ -231,25 +187,70 @@ ${unsent} payment${unsent === 1 ? ' is' : 's are'} still on your phone, not sent
         <Text style={styles.empty}>Nothing collected in the last 7 days.</Text>
       ) : (
         rows.map((r) => {
-          const status = String(r.status || 'Pending')
-          const color = /verif/i.test(status) ? colors.success : /reject/i.test(status) ? colors.danger : colors.warning
+          const verified = isVerified(r.status)
+          const rejected = isRejected(r.status)
+          const remitted = !!r.remit_at
+          const canRemit = !verified && !rejected && !remitted
+          const working = busyId === r.id
+          const statusColor = verified ? colors.success : rejected ? colors.danger : remitted ? colors.accent : colors.warning
+          const statusText = verified ? 'Checked' : rejected ? 'Rejected' : remitted ? 'Remit sent' : 'Waiting'
           return (
-            <View key={r.id} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {r.customer_name || 'Customer'}
-                </Text>
-                <Text style={styles.meta} numberOfLines={2}>
-                  {[r.bill_id, r.paid_by ? `paid by ${r.paid_by}` : null, new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </Text>
-                {r.reject_reason ? <Text style={[styles.meta, { color: colors.danger }]}>{r.reject_reason}</Text> : null}
+            <View key={r.id} style={styles.card}>
+              <View style={styles.rowTop}>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {r.customer_name || 'Customer'}
+                  </Text>
+                  <Text style={styles.meta} numberOfLines={2}>
+                    {[r.bill_id, r.paid_by ? `paid by ${r.paid_by}` : null, new Date(r.created_at).toLocaleString('en-PH', { dateStyle: 'medium', timeStyle: 'short' })]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Text>
+                  {r.reject_reason ? <Text style={[styles.meta, { color: colors.danger }]}>{r.reject_reason}</Text> : null}
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Text style={styles.amount}>{peso(r.amount)}</Text>
+                  <Text style={[styles.status, { color: statusColor }]}>{statusText}</Text>
+                </View>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={styles.amount}>{peso(r.amount)}</Text>
-                <Text style={[styles.status, { color }]}>{/verif/i.test(status) ? 'Checked' : /reject/i.test(status) ? 'Rejected' : 'Waiting'}</Text>
-              </View>
+
+              {canRemit && (
+                <Pressable
+                  onPress={() => void remitBill(r)}
+                  disabled={working}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.remitBtn, (pressed || working) && { opacity: 0.6 }]}
+                >
+                  {working ? (
+                    <ActivityIndicator size="small" color={colors.bg} />
+                  ) : (
+                    <Ionicons name="camera-outline" size={16} color={colors.bg} />
+                  )}
+                  <Text style={styles.remitText}>{working ? 'Sending…' : 'Remit'}</Text>
+                </Pressable>
+              )}
+
+              {remitted && !verified && (
+                <>
+                  <View style={styles.sentRow}>
+                    <Ionicons name="checkmark-circle" size={16} color={colors.success} />
+                    <Text style={styles.sentText}>Remit photo sent. Waiting for Accounting to verify.</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => void remitBill(r)}
+                    disabled={working}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.remitBtn, styles.remitBtnGhost, (pressed || working) && { opacity: 0.6 }]}
+                  >
+                    {working ? (
+                      <ActivityIndicator size="small" color={colors.accent} />
+                    ) : (
+                      <Ionicons name="camera-outline" size={16} color={colors.accent} />
+                    )}
+                    <Text style={[styles.remitText, styles.remitTextGhost]}>{working ? 'Sending…' : 'Retake remit photo'}</Text>
+                  </Pressable>
+                </>
+              )}
             </View>
           )
         })
@@ -277,19 +278,26 @@ const styles = StyleSheet.create({
   sumLabel: { ...type.eyebrow, color: colors.muted },
   sumValue: { ...type.display, color: colors.accent, marginTop: 4 },
   sumMeta: { color: colors.text, marginTop: 4 },
-  reminder: { ...type.caption, color: colors.warning, marginTop: spacing.sm },
   divider: { height: 1, backgroundColor: colors.line, marginVertical: spacing.md },
-  remitBtn: { marginTop: spacing.md, backgroundColor: colors.accent, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
-  remitText: { color: colors.bg, fontWeight: '900' },
   section: { ...type.eyebrow, color: colors.muted, marginTop: spacing.md, marginBottom: spacing.sm },
-  row: {
-    flexDirection: 'row', gap: spacing.md, backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1,
+  card: {
+    backgroundColor: colors.card, borderColor: colors.line, borderWidth: 1,
     borderRadius: radii.md, padding: spacing.md, marginBottom: spacing.sm,
   },
+  rowTop: { flexDirection: 'row', gap: spacing.md },
   name: { ...type.heading, color: colors.text },
   meta: { ...type.caption, color: colors.muted, marginTop: 2 },
   amount: { fontSize: 15, fontWeight: '900', color: colors.text },
   status: { fontSize: 12, fontWeight: '800', marginTop: 2 },
+  remitBtn: {
+    marginTop: spacing.sm, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
+    backgroundColor: colors.accent, borderRadius: radii.md, paddingVertical: 12,
+  },
+  remitBtnGhost: { backgroundColor: 'transparent', borderWidth: 1, borderColor: colors.accent },
+  remitText: { color: colors.bg, fontWeight: '800' },
+  remitTextGhost: { color: colors.accent },
+  sentRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: spacing.sm },
+  sentText: { flex: 1, ...type.caption, color: colors.success, fontWeight: '700' },
   empty: { color: colors.muted, textAlign: 'center', marginTop: spacing.xl },
   error: { color: colors.danger, marginTop: spacing.md },
   signOut: { marginTop: spacing.xl, borderColor: colors.danger, borderWidth: 1, borderRadius: radii.md, paddingVertical: 14, alignItems: 'center' },
