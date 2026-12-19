@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useFocusEffect, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
@@ -7,6 +7,7 @@ import { colors, radii, spacing, type } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
 import { friendlyError } from '@/lib/errors'
 import { queuedCollections } from '@/lib/collectQueue'
+import { Alert } from '@/components/AppAlert'
 import { StaffReferralCard } from '@/components/StaffReferralCard'
 import { AttendanceCard } from '@/components/AttendanceCard'
 
