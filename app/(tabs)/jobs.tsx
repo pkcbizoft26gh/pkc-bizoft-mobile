@@ -1837,7 +1837,7 @@ export default function JobsScreen() {
                 Not offered once this job's materials were already settled (returned). */}
             {!jobLines.some((line) => line.return_done) ? (
               <>
-                <Text style={styles.evidenceLabel}>OTHER MATERIALS FROM THE STORE</Text>
+                <Text style={styles.evidenceLabel}>MATERIALS USED ON THIS JOB</Text>
                 {storeUse.map((line) => (
                   <View key={line.itemId} style={styles.checkRow}>
                     <Text style={[styles.checkText, { color: colors.text }]} numberOfLines={1}>
@@ -1855,7 +1855,7 @@ export default function JobsScreen() {
                 ))}
                 <Pressable onPress={() => setStorePicker(true)} accessibilityRole="button" style={styles.checkRow}>
                   <Ionicons name="add-circle-outline" size={18} color={colors.accent} />
-                  <Text style={[styles.checkText, { color: colors.accent }]}>Add item from the store</Text>
+                  <Text style={[styles.checkText, { color: colors.accent }]}>Add a material you used</Text>
                 </Pressable>
                 <StoreItemPicker
                   visible={storePicker}
