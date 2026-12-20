@@ -79,6 +79,13 @@ function dueText(due: string | null) {
   return `Due ${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
 }
 
+// "Not due yet" = a future due date and nothing overdue. These are hidden from
+// the browse list (a collector only works due/overdue bills), but a search still
+// finds them so early payments can still be collected.
+function isNotDueYet(bill: OpenBill) {
+  return bill.days_overdue <= 0 && !!bill.due_date && bill.due_date.slice(0, 10) > todayPH()
+}
+
 // The full unpaid list, saved each time it loads with signal, so a collector with
 // no mobile data can still find the customer. Kept per signed-in collector, only
 // the fields needed to find and collect (no mobile numbers), for 3 days at most,
@@ -210,26 +217,31 @@ export default function CollectScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline])
 
-  // How many of the loaded bills fall in each billing cycle, shown on the chips.
+  const searching = Boolean(search.trim())
+
+  // The browse list hides "not due yet" bills; a search shows everything it matches.
+  const shown = useMemo(() => bills.filter((bill) => searching || !isNotDueYet(bill)), [bills, searching])
+
+  // How many of the shown bills fall in each billing cycle, for the chips.
   const scheduleCounts = useMemo(() => {
     let mid = 0
     let end = 0
-    for (const bill of bills) {
+    for (const bill of shown) {
       if (bill.billing_schedule === 'mid_month') mid += 1
       else if (bill.billing_schedule === 'end_of_month') end += 1
     }
-    return { all: bills.length, mid_month: mid, end_of_month: end }
-  }, [bills])
+    return { all: shown.length, mid_month: mid, end_of_month: end }
+  }, [shown])
 
   const sections = useMemo(() => {
     const groups = new Map<string, OpenBill[]>()
-    for (const bill of bills) {
+    for (const bill of shown) {
       if (schedule !== 'all' && bill.billing_schedule !== schedule) continue
       const key = (bill.area || 'No area').trim()
       groups.set(key, [...(groups.get(key) || []), bill])
     }
     return [...groups.entries()]
-  }, [bills, schedule])
+  }, [shown, schedule])
 
   function open(bill: OpenBill) {
     // Offline, the saved list doesn't know about cash already kept on this phone.
@@ -419,6 +431,9 @@ export default function CollectScreen() {
           </Pressable>
         ))}
       </View>
+      {!searching ? (
+        <Text style={styles.filterHint}>Showing bills due or overdue. Search a name to collect one that isn’t due yet.</Text>
+      ) : null}
 
       {queue.length > 0 && (
         <View style={styles.queueCard}>
@@ -451,8 +466,10 @@ export default function CollectScreen() {
           <Text style={styles.empty}>
             {search
               ? 'No unpaid bill matches that.'
-              : schedule !== 'all'
-                ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} unpaid bills.`
+              : bills.length > 0
+                ? schedule !== 'all'
+                  ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} bills due right now.`
+                  : 'Nothing due right now. Bills that are not due yet are hidden — search a name to collect one early.'
                 : 'No unpaid bills. Nice work!'}
           </Text>
         ) : (
@@ -604,6 +621,7 @@ const styles = StyleSheet.create({
   },
   filterChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
   filterChipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  filterHint: { color: colors.muted, fontSize: 12, lineHeight: 16, marginBottom: spacing.md, marginTop: -spacing.xs },
   savedNote: {
     color: colors.warning,
     fontSize: 12,
