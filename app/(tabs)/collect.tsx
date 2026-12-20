@@ -56,6 +56,13 @@ type OpenBill = {
   stage: string | null
   last_visit_outcome?: VisitOutcome | null
   last_visit_at?: string | null
+  billing_schedule?: string | null
+}
+
+type Schedule = 'all' | 'mid_month' | 'end_of_month'
+const SCHEDULE_LABEL: Record<Exclude<Schedule, 'all'>, string> = {
+  mid_month: 'Mid-month',
+  end_of_month: 'End of month',
 }
 
 const peso = (n: unknown) =>
@@ -135,6 +142,7 @@ export default function CollectScreen() {
 
   const [bills, setBills] = useState<OpenBill[]>([])
   const [search, setSearch] = useState('')
+  const [schedule, setSchedule] = useState<Schedule>('all')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -202,14 +210,26 @@ export default function CollectScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline])
 
+  // How many of the loaded bills fall in each billing cycle, shown on the chips.
+  const scheduleCounts = useMemo(() => {
+    let mid = 0
+    let end = 0
+    for (const bill of bills) {
+      if (bill.billing_schedule === 'mid_month') mid += 1
+      else if (bill.billing_schedule === 'end_of_month') end += 1
+    }
+    return { all: bills.length, mid_month: mid, end_of_month: end }
+  }, [bills])
+
   const sections = useMemo(() => {
     const groups = new Map<string, OpenBill[]>()
     for (const bill of bills) {
+      if (schedule !== 'all' && bill.billing_schedule !== schedule) continue
       const key = (bill.area || 'No area').trim()
       groups.set(key, [...(groups.get(key) || []), bill])
     }
     return [...groups.entries()]
-  }, [bills])
+  }, [bills, schedule])
 
   function open(bill: OpenBill) {
     // Offline, the saved list doesn't know about cash already kept on this phone.
@@ -385,6 +405,21 @@ export default function CollectScreen() {
         ) : null}
       </View>
 
+      {/* Filter the unpaid list by billing cycle, so a collector can work one schedule at a time. */}
+      <View style={styles.filterRow}>
+        {(['all', 'mid_month', 'end_of_month'] as Schedule[]).map((key) => (
+          <Pressable
+            key={key}
+            onPress={() => setSchedule(key)}
+            style={[styles.filterChip, schedule === key && styles.filterChipOn]}
+          >
+            <Text style={[styles.filterChipText, schedule === key && { color: colors.bg }]}>
+              {key === 'all' ? `All (${scheduleCounts.all})` : `${SCHEDULE_LABEL[key]} (${scheduleCounts[key]})`}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+
       {queue.length > 0 && (
         <View style={styles.queueCard}>
           <Text style={styles.queueTitle}>
@@ -412,8 +447,14 @@ export default function CollectScreen() {
           <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
         ) : loadError ? (
           <Text style={styles.error}>{loadError}</Text>
-        ) : bills.length === 0 ? (
-          <Text style={styles.empty}>{search ? 'No unpaid bill matches that.' : 'No unpaid bills. Nice work!'}</Text>
+        ) : sections.length === 0 ? (
+          <Text style={styles.empty}>
+            {search
+              ? 'No unpaid bill matches that.'
+              : schedule !== 'all'
+                ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} unpaid bills.`
+                : 'No unpaid bills. Nice work!'}
+          </Text>
         ) : (
           sections.map(([area, rows]) => (
             <View key={area}>
@@ -556,6 +597,13 @@ const styles = StyleSheet.create({
     borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, marginBottom: spacing.md,
   },
   searchInput: { flex: 1, color: colors.text, paddingVertical: 12, fontSize: 15 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  filterChip: {
+    borderColor: colors.border, borderWidth: 1, borderRadius: radii.round,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  filterChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  filterChipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
   savedNote: {
     color: colors.warning,
     fontSize: 12,
