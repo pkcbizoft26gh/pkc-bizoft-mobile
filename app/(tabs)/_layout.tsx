@@ -7,6 +7,7 @@ import { AmbientGlow } from '@/components/AmbientGlow'
 import { HelpBot } from '@/components/HelpBot'
 import { AppTour } from '@/components/AppTour'
 import { InAppBanner } from '@/components/InAppBanner'
+import { WebPushBanner } from '@/components/WebPushBanner'
 import { Ionicons } from '@expo/vector-icons'
 import { colors } from '../../constants/theme'
 import { supabase } from '@/lib/supabase'
@@ -430,6 +431,7 @@ export default function TabsLayout() {
     {role === 'customer' || role === 'technician' ? <HelpBot role={role} /> : null}
     {role === 'customer' || role === 'technician' ? <InAppBanner role={role} /> : null}
     {role === 'customer' || role === 'technician' ? <AppTour userId={tourUserId} role={role} /> : null}
+    {role ? <WebPushBanner /> : null}
     </View>
   )
 }
