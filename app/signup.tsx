@@ -389,6 +389,18 @@ export default function SignupScreen() {
 
   // After sign-up the customer must confirm their email before logging in.
   const [verifyEmail, setVerifyEmail] = useState<string | null>(null)
+  const [registrationStage, setRegistrationStage] = useState<'email' | 'details'>('email')
+
+  useEffect(() => {
+    void supabase.auth.getUser().then(({ data }) => {
+      if (data.user?.email_confirmed_at && data.user.user_metadata?.registration_pending) {
+        setEmail(data.user.email ?? '')
+        if (data.user.user_metadata.business) setBusiness(data.user.user_metadata.business)
+        if (data.user.user_metadata.referral_code) setReferralCode(data.user.user_metadata.referral_code)
+        setRegistrationStage('details')
+      }
+    })
+  }, [])
 
   useEffect(() => {
     Animated.timing(intro, {
@@ -721,6 +733,24 @@ export default function SignupScreen() {
 
   const { isOnline, recheck, reportNetworkFailure } = useConnection()
 
+  async function startEmailVerification() {
+    const cleanEmail = email.trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return setErrorMessage('Enter a valid email address.')
+    if (password.length < 8) return setErrorMessage('Password must be at least 8 characters.')
+    if (password !== confirmPassword) return setErrorMessage('Passwords do not match.')
+    setSubmitting(true)
+    setErrorMessage('')
+    try {
+      const result = await postApi('/api/auth/signup', {
+        email: cleanEmail, password, email_only: true,
+        business: business || null, referral_code: referralCode.trim() || null,
+      })
+      if (!result.ok) return setErrorMessage(result.data.error || 'Could not send verification code.')
+      setVerifyEmail(cleanEmail)
+    } catch { setErrorMessage('Connection lost. Try again.') }
+    finally { setSubmitting(false) }
+  }
+
   async function handleSignup() {
     setErrorMessage('')
     setSuccessMessage('')
@@ -810,12 +840,9 @@ export default function SignupScreen() {
     const readableArea = buildReadableArea()
 
     try {
-      // Our server creates the account and emails a 6-digit code from Gmail.
-      // The customer cannot log in until that code is entered.
-      const result = await postApi('/api/auth/signup', {
-        email: cleanEmail,
-        password,
-        metadata: {
+      const { data: userResult, error: userError } = await supabase.auth.getUser()
+      if (userError || !userResult.user?.email_confirmed_at) throw new Error('Confirm your email first.')
+      const { error: updateError } = await supabase.auth.updateUser({ data: {
           full_name: cleanName,
           mobile_number: cleanMobile,
           purok: cleanPurok || null,
@@ -826,16 +853,15 @@ export default function SignupScreen() {
           area: readableArea,
           referral_code: referralCode.trim() || null,
           business: business || null,
-          terms_accepted: true,
-        },
-      })
-
-      if (!result.ok) {
-        setErrorMessage(result.data.error || 'The account could not be created. Please try again.')
-        return
-      }
-
-      setVerifyEmail(cleanEmail)
+          terms_accepted_at: new Date().toISOString(),
+          terms_version: '2026-10-15',
+          registration_pending: true,
+      } })
+      if (updateError) throw updateError
+      const { error: finishError } = await supabase.rpc('finish_verified_customer_signup')
+      if (finishError) throw finishError
+      await supabase.auth.updateUser({ data: { registration_pending: false } })
+      router.replace('/(tabs)/customer')
     } catch (error) {
       console.error('Signup error:', error)
 
@@ -846,7 +872,7 @@ export default function SignupScreen() {
       }
 
       setErrorMessage(
-        'Something went wrong while creating your account.'
+        error instanceof Error ? error.message : 'Something went wrong while creating your account.'
       )
     } finally {
       setSubmitting(false)
@@ -931,6 +957,32 @@ export default function SignupScreen() {
           ]}
         >
           <View style={styles.cardAccent} />
+          {registrationStage === 'email' ? <>
+            <Text style={styles.sectionTitle}>Verify your email first</Text>
+            <Text style={styles.sectionSubtitle}>Enter your email and create a password. We will send a 6-digit code before asking for customer details.</Text>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Email address</Text>
+              <TextInput style={styles.input} value={email} onChangeText={setEmail}
+                keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder="name@example.com" placeholderTextColor={colors.muted} />
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Password</Text>
+              <TextInput style={styles.input} value={password} onChangeText={setPassword}
+                secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={colors.muted} />
+            </View>
+            <View style={styles.fieldGroup}>
+              <Text style={styles.label}>Confirm password</Text>
+              <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword}
+                secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={colors.muted} />
+            </View>
+            {!!errorMessage && <Text style={styles.errorText}>{errorMessage}</Text>}
+            <Pressable onPress={startEmailVerification} disabled={submitting} style={styles.signupButton}>
+              <Text style={styles.signupButtonText}>{submitting ? 'Sending code…' : 'Send verification code'}</Text>
+            </Pressable>
+            <Pressable onPress={() => router.replace('/login')} style={styles.loginRow}>
+              <Text style={styles.loginLink}>Already have an account? Log in</Text>
+            </Pressable>
+          </> : <>
 
           <View style={styles.sectionHeader}>
             <View style={styles.sectionIcon}>
@@ -990,7 +1042,7 @@ export default function SignupScreen() {
 
               <TextInput
                 value={email}
-                onChangeText={setEmail}
+                editable={false}
                 placeholder="Enter your email"
                 placeholderTextColor={colors.muted}
                 style={styles.input}
@@ -1405,13 +1457,17 @@ export default function SignupScreen() {
               </Text>
             </Pressable>
           </View>
+          </>}
         </Animated.View>
 
         <VerifyEmailModal
           email={verifyEmail}
           onVerified={() => {
             setVerifyEmail(null)
-            router.replace('/login')
+            void supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password }).then(({ error }) => {
+              if (error) { setErrorMessage('Email verified. Sign in and return to finish your details.'); return }
+              setRegistrationStage('details')
+            })
           }}
           onLater={() => {
             setVerifyEmail(null)
