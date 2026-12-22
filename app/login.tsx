@@ -237,6 +237,11 @@ export default function LoginScreen() {
         return;
       }
 
+      if (role === 'customer' && user.user_metadata?.registration_pending) {
+        router.replace('/signup');
+        return;
+      }
+
       // --------------------------------------------------
       // STEP 5: REDIRECT BASED ON ROLE
       // --------------------------------------------------
