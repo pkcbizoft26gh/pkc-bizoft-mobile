@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons'
 import { supabase } from '@/lib/supabase'
 import { API_BASE_URL } from '@/lib/api'
 import { passwordWarning } from '@/lib/passwordStrength'
+import { LEAKED_PASSWORD_MESSAGE, isLeakedPassword } from '@/lib/pwnedPassword'
 import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
 
@@ -76,6 +77,10 @@ export function ChangePasswordModal({
 
     setBusy(true)
     try {
+      if (await isLeakedPassword(password)) {
+        setError(LEAKED_PASSWORD_MESSAGE)
+        return
+      }
       const { error: updateError } = await supabase.auth.updateUser({ password })
       if (updateError) {
         setError(friendlyError(updateError, 'Something went wrong. Please try again.'))
