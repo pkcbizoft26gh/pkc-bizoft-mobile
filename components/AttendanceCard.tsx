@@ -122,7 +122,7 @@ function AttendanceCardInner() {
         <Pressable
           onPress={() => choose(timedIn ? 'out' : 'in')}
           disabled={busy || !mine}
-          style={[styles.btn, { backgroundColor: timedIn ? colors.danger : colors.success }, (busy || !mine) && { opacity: 0.6 }]}
+          style={[styles.btn, { backgroundColor: timedIn ? colors.accent : colors.success }, (busy || !mine) && { opacity: 0.6 }]}
           accessibilityRole="button"
         >
           {busy ? (

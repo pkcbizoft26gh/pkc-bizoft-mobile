@@ -26,6 +26,7 @@ import { VerifyEmailModal } from '../components/VerifyEmailModal';
 import { ForgotPasswordModal } from '../components/ForgotPasswordModal';
 import { ChangePasswordModal } from '../components/ChangePasswordModal';
 import { APP_NAME } from '@/lib/business'
+import { isWebStaffOnly } from '@/lib/staffAccount'
 
 const COLORS = {
   background: '#020914',
@@ -177,7 +178,7 @@ export default function LoginScreen() {
       // example it was locked by another device a moment ago), sign out again.
       const afterSuccess = await recordAttempt(cleanEmail, true);
       if (afterSuccess.locked) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         setErrorMessage(lockMessage(afterSuccess.secondsLeft));
         return;
       }
@@ -203,7 +204,7 @@ export default function LoginScreen() {
       if (profileError) {
         console.error('Profile lookup error:', profileError);
 
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
 
         setErrorMessage(
           'Unable to load your account role. Please try again.',
@@ -215,7 +216,7 @@ export default function LoginScreen() {
       // STEP 3: MAKE SURE A PROFILE EXISTS
       // --------------------------------------------------
       if (!profile) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
 
         setErrorMessage(
           'Your account profile could not be found. Please contact support.',
@@ -228,8 +229,15 @@ export default function LoginScreen() {
       // --------------------------------------------------
       const role = profile.role;
 
+      // Admin, accounting, inventory and stockman accounts work on the website.
+      if (await isWebStaffOnly(user.id, role)) {
+        await supabase.auth.signOut({ scope: 'local' });
+        setErrorMessage('This is a staff account. Sign in on the website at bizoftph.com. The app is for customers, technicians and collectors.');
+        return;
+      }
+
       if (role !== 'customer' && role !== 'technician' && role !== 'collector') {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
 
         setErrorMessage(
           'Your account does not have a valid user role.',
@@ -253,7 +261,7 @@ export default function LoginScreen() {
           console.warn('ensure_customer_client failed:', clientError.message);
           // The business is at its plan's customer limit: say so instead of opening an empty account.
           if (clientError.message.includes('customer_limit_reached')) {
-            await supabase.auth.signOut();
+            await supabase.auth.signOut({ scope: 'local' });
             setErrorMessage(planErrorText('customer_limit_reached_signup') ?? 'Sign-ups are closed right now.');
             return;
           }
@@ -267,7 +275,7 @@ export default function LoginScreen() {
         | undefined;
       if (tempInfo?.must_change_password) {
         if (tempInfo.temp_expires_at && new Date(tempInfo.temp_expires_at) < new Date()) {
-          await supabase.auth.signOut();
+          await supabase.auth.signOut({ scope: 'local' });
           setErrorMessage(
             'Your default password has expired. Ask your administrator to issue a new one.',
           );
@@ -647,13 +655,13 @@ export default function LoginScreen() {
                   />
 
                   <Text style={styles.loadingText}>
-                    SIGNING IN...
+                    Signing in…
                   </Text>
                 </View>
               ) : (
                 <>
                   <Text style={styles.loginButtonText}>
-                    SIGN IN
+                    Sign in
                   </Text>
 
                   <View style={styles.arrowCircle}>
@@ -1053,9 +1061,9 @@ const styles = StyleSheet.create({
 
   loginButtonText: {
     color: '#00141B',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 1.7,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.3,
   },
 
   loadingContent: {
@@ -1131,8 +1139,8 @@ const styles = StyleSheet.create({
   },
 
   footerText: {
-    color: '#456174',
-    fontSize: 8,
+    color: '#5F7C90',
+    fontSize: 11,
     fontWeight: '800',
     letterSpacing: 1.6,
     textAlign: 'center',

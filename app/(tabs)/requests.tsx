@@ -111,8 +111,9 @@ export default function RequestsScreen() {
   const [client, setClient] = useState<Client | null>(null)
   const [technicians, setTechnicians] = useState<Technician[]>([])
   const [requests, setRequests] = useState<ServiceRequest[]>([])
+  // Nothing is picked until the customer chooses the problem.
   const [selectedIssue, setSelectedIssue] =
-    useState<IssueType>('No Internet Connection')
+    useState<IssueType | null>(null)
   const [description, setDescription] = useState('')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -326,6 +327,11 @@ export default function RequestsScreen() {
         return
       }
 
+      if (!selectedIssue) {
+        setErrorMessage('Please choose the problem you are having.')
+        return
+      }
+
       const trimmedDescription = description.trim()
 
       if (!trimmedDescription) {
@@ -419,7 +425,7 @@ export default function RequestsScreen() {
       }
 
       setDescription('')
-      setSelectedIssue('No Internet Connection')
+      setSelectedIssue(null)
       setSuccessMessage(
         'Your issue has been submitted successfully. A technician will review your request.',
       )
@@ -868,7 +874,7 @@ export default function RequestsScreen() {
                 />
 
                 <Text style={styles.submitText}>
-                  SUBMITTING...
+                  Sending…
                 </Text>
               </>
             ) : (
@@ -880,7 +886,7 @@ export default function RequestsScreen() {
                 />
 
                 <Text style={styles.submitText}>
-                  SUBMIT ISSUE
+                  Send request
                 </Text>
               </>
             )}
@@ -1116,14 +1122,13 @@ function TechnicianCard({
           </Text>
 
           <Text style={styles.technicianTitle}>
-            Your Technicians
+            Our technicians
           </Text>
         </View>
       </View>
 
       <Text style={styles.technicianDescription}>
-        These are the technician accounts currently registered in the
-        service system.
+        The technicians who handle installations and repairs in your area.
       </Text>
 
       {technicians.length > 0 ? (
@@ -1823,9 +1828,9 @@ const styles = StyleSheet.create({
 
   submitText: {
     color: colors.bg,
-    fontSize: 12,
-    fontWeight: '900',
-    letterSpacing: 1.1,
+    fontSize: 15,
+    fontWeight: '800',
+    letterSpacing: 0.2,
   },
 
   technicianCard: {

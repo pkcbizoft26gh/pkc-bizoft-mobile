@@ -679,13 +679,11 @@ ${APP_OPEN_URL}?ref=${encodeURIComponent(referralCode)}`,
 
     Alert.alert(
       'Confirm Withdrawal',
-      `Gross amount: ₱${amount.toFixed(
-        2
-      )}\nTransfer fee: ₱${transferFee().toFixed(
-        2
-      )}\nNet payout: ₱${netAmount.toFixed(
-        2
-      )}\n\nPayout method: ${payoutMethod}\nAccount: ${trimmedAccountNumber}\n\nSubmit this withdrawal request to accounting?`,
+      `${
+        transferFee() > 0
+          ? `Gross amount: ₱${amount.toFixed(2)}\nTransfer fee: ₱${transferFee().toFixed(2)}\nNet payout: ₱${netAmount.toFixed(2)}`
+          : `Amount: ₱${amount.toFixed(2)}`
+      }\n\nPayout method: ${payoutMethod}\nAccount: ${trimmedAccountNumber}\n\nSubmit this withdrawal request to accounting?`,
       [
         {
           text: 'Cancel',
@@ -730,11 +728,9 @@ ${APP_OPEN_URL}?ref=${encodeURIComponent(referralCode)}`,
 
               Alert.alert(
                 'Withdrawal Submitted',
-                `Your ₱${amount.toFixed(
-                  2
-                )} referral withdrawal request was submitted to accounting.\n\nNet payout after the ₱${transferFee()} transfer fee: ₱${netAmount.toFixed(
-                  2
-                )}.\n\nThe request will remain pending until accounting processes it.`
+                `Your ₱${amount.toFixed(2)} referral withdrawal request was submitted to accounting.${
+                  transferFee() > 0 ? `\n\nNet payout after the ₱${transferFee()} transfer fee: ₱${netAmount.toFixed(2)}.` : ''
+                }\n\nThe request will remain pending until accounting processes it.`
               );
 
               await loadReferralData(false);
@@ -1128,9 +1124,11 @@ ${APP_OPEN_URL}?ref=${encodeURIComponent(referralCode)}`,
             </Text>
           </TouchableOpacity>
 
-          <Text style={styles.feeNotice}>
-            A {pesoWhole(biz?.referral_fee ?? transferFee())} transfer fee is deducted from each withdrawal.
-          </Text>
+          {Number(biz?.referral_fee ?? transferFee()) > 0 ? (
+            <Text style={styles.feeNotice}>
+              A {pesoWhole(biz?.referral_fee ?? transferFee())} transfer fee is deducted from each withdrawal.
+            </Text>
+          ) : null}
         </View>
 
         <View style={styles.sectionHeader}>

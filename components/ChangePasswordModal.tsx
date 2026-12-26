@@ -244,7 +244,7 @@ export function PasswordCard({ email }: { email?: string }) {
           }}
           style={({ pressed }) => [styles.profileButton, pressed && styles.pressed]}
         >
-          <Text style={styles.profileButtonText}>CHANGE PASSWORD</Text>
+          <Text style={styles.profileButtonText}>Change password</Text>
         </Pressable>
       </GlassCard>
 
@@ -357,5 +357,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginTop: 12,
   },
-  profileButtonText: { color: colors.accent, fontSize: 12, fontWeight: '900', letterSpacing: 1 },
+  profileButtonText: { color: colors.accent, fontSize: 14, fontWeight: '800', letterSpacing: 0.2 },
 })

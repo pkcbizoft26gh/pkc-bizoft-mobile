@@ -5,6 +5,7 @@ import { GlassCard } from '@/components/GlassCard'
 import { Alert } from '@/components/AppAlert'
 import { supabase } from '@/lib/supabase'
 import { ACTION_LABELS, queueDeviceCommand, type LineAction } from '@/lib/routerCommands'
+import { friendlyError } from '@/lib/errors'
 
 // Admin router control on mobile — a mirror of the web app's RouterLinePanel.
 // Pick the core a line is on, its uplink group (G1/G2), provision a new secret, and
@@ -224,7 +225,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
     const { error } = await supabase.from('client_services').update({ device_id: deviceId }).eq('id', line.id)
     setBusy(null)
     if (error) {
-      setMessage({ ok: false, text: error.message || 'Could not set the router for this line.' })
+      setMessage({ ok: false, text: friendlyError(error, 'Could not set the router for this line.') })
       return
     }
     setMessage({ ok: true, text: `Router set to ${devices[deviceId]?.name || 'the selected core'}. Set the uplink group, then Provision.` })
@@ -238,7 +239,7 @@ export default function RouterLinePanel({ clientId, tenantId }: { clientId: stri
     const { error } = await supabase.from('client_services').update({ group_code: group }).eq('id', line.id)
     setBusy(null)
     if (error) {
-      setMessage({ ok: false, text: error.message || 'Could not change the uplink group.' })
+      setMessage({ ok: false, text: friendlyError(error, 'Could not change the uplink group.') })
       return
     }
     setMessage({ ok: true, text: `Uplink group set to ${group}. Reconnect or change the plan to apply it on the router.` })

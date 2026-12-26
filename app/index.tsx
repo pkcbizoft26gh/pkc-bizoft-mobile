@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { APP_NAME } from '@/lib/business'
 import { cachedRole, rememberRole } from '@/lib/roleCache'
+import { isWebStaffOnly } from '@/lib/staffAccount'
 
 function withTimeout<T>(
   promise: Promise<T>,
@@ -35,7 +36,7 @@ const TIMEOUT_MESSAGE = 'STARTUP_TIMEOUT';
 // Where a signed-in user belongs. This must match the redirect in login.tsx:
 // the tabs layout has no index route, so sending everyone to /(tabs) would
 // drop technicians onto the first (customer) tab.
-type Destination = '/login' | '/technician' | '/collect' | '/(tabs)/customer';
+type Destination = '/login' | '/technician' | '/collect' | '/(tabs)/customer' | '/staff';
 
 export default function Index() {
   const [checking, setChecking] = useState(true);
@@ -75,11 +76,13 @@ export default function Index() {
 
         if (profile?.role === 'technician') return '/technician';
         if (profile?.role === 'collector') return '/collect';
+        // Admin, accounting, inventory and stockman accounts work on the website.
+        if (await isWebStaffOnly(user.id, profile?.role)) return '/staff';
         if (profile?.role === 'customer') return '/(tabs)/customer';
 
-        // Signed in, but the account has no usable profile or role. Sign
-        // out so the user is not stuck with a session that cannot be used.
-        await supabase.auth.signOut();
+        // Signed in, but the account has no usable profile or role. Sign out of
+        // this phone only, so the user is not stuck with a session that cannot be used.
+        await supabase.auth.signOut({ scope: 'local' });
         return '/login';
       })(),
       STARTUP_TIMEOUT_MS,

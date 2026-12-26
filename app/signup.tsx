@@ -962,18 +962,27 @@ export default function SignupScreen() {
             <Text style={styles.sectionSubtitle}>Enter your email and create a password. We will send a 6-digit code before asking for customer details.</Text>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Email address</Text>
-              <TextInput style={styles.input} value={email} onChangeText={setEmail}
-                keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder="name@example.com" placeholderTextColor={colors.muted} />
+              <View style={styles.inputWrapper}>
+                <Ionicons name="mail-outline" size={19} color={colors.muted} />
+                <TextInput style={styles.input} value={email} onChangeText={setEmail}
+                  keyboardType="email-address" autoCapitalize="none" autoCorrect={false} placeholder="name@example.com" placeholderTextColor={colors.muted} />
+              </View>
             </View>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Password</Text>
-              <TextInput style={styles.input} value={password} onChangeText={setPassword}
-                secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={colors.muted} />
+              <View style={styles.inputWrapper}>
+                <Ionicons name="lock-closed-outline" size={19} color={colors.muted} />
+                <TextInput style={styles.input} value={password} onChangeText={setPassword}
+                  secureTextEntry autoCapitalize="none" placeholder="At least 8 characters" placeholderTextColor={colors.muted} />
+              </View>
             </View>
             <View style={styles.fieldGroup}>
               <Text style={styles.label}>Confirm password</Text>
-              <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword}
-                secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={colors.muted} />
+              <View style={styles.inputWrapper}>
+                <Ionicons name="lock-closed-outline" size={19} color={colors.muted} />
+                <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword}
+                  secureTextEntry autoCapitalize="none" placeholder="Repeat password" placeholderTextColor={colors.muted} />
+              </View>
             </View>
             {!!errorMessage && <Text style={styles.errorText}>{errorMessage}</Text>}
             <Pressable onPress={startEmailVerification} disabled={submitting} style={styles.signupButton}>
@@ -1881,9 +1890,9 @@ const styles = StyleSheet.create({
 
   signupButtonText: {
     color: '#00141B',
-    fontSize: 14,
-    fontWeight: '900',
-    letterSpacing: 1.7,
+    fontSize: 16,
+    fontWeight: '800',
+    letterSpacing: 0.3,
     marginRight: 10,
   },
 

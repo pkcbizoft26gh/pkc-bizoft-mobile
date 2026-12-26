@@ -136,7 +136,7 @@ export function RatingPrompt() {
       ) : (
         <Pressable onPress={() => setTarget(SERVICE_TARGET)} style={({ pressed }) => [styles.link, pressed && styles.pressed]}>
           <Ionicons name="chatbubble-ellipses-outline" size={16} color={colors.accent} />
-          <Text style={styles.linkText}>Rate our service (one time)</Text>
+          <Text style={styles.linkText}>Rate our service</Text>
         </Pressable>
       )}
 

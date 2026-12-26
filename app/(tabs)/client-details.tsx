@@ -697,8 +697,8 @@ export default function ClientDetailsScreen() {
       setOriginalLongitude(nextLongitude)
 
       Alert.alert(
-        'Location successfully saved',
-        'The client location has been updated successfully in Supabase.'
+        'Location saved',
+        "The customer's location is updated."
       )
 
       return true

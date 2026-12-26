@@ -5,6 +5,9 @@ import * as Notifications from 'expo-notifications'
 import { fetchBills } from '@/lib/billing'
 import { supabase } from '@/lib/supabase'
 
+// Same date style as the rest of the app, e.g. Dec 31, 2026.
+const dayText = (d: Date) => d.toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
+
 // By default customers are reminded this many days before a bill is due or a
 // plan period ends, at 9:00. Both can be changed in the reminder settings.
 export const REMINDER_DAYS = 5
@@ -127,7 +130,7 @@ export function buildReminders(bills: BillRow[], today = startOfToday(), days = 
           id: `bill-${bill.id}`,
           kind: 'bill',
           title: `Bill due ${dayWord(daysLeft)}`,
-          body: `Your bill${bill.bill_id ? ` ${bill.bill_id}` : ''}${peso(bill.balance)} is due on ${due.toDateString()}. Pay early to keep your connection active.`,
+          body: `Your bill${bill.bill_id ? ` ${bill.bill_id}` : ''}${peso(bill.balance)} is due on ${dayText(due)}. Pay early to keep your connection active.`,
           daysLeft,
           eventDate: due,
         })
@@ -141,14 +144,16 @@ export function buildReminders(bills: BillRow[], today = startOfToday(), days = 
     .filter((x): x is { bill: BillRow; end: Date } => x.end !== null && x.end >= today)
     .sort((a, b) => a.end.getTime() - b.end.getTime())[0]
 
-  if (periodEnd) {
+  // Bills are due on the day their period ends, so a bill reminder already says it: show
+  // the plan-period reminder only when no bill reminder is up.
+  if (periodEnd && !reminders.some((r) => r.kind === 'bill')) {
     const daysLeft = daysBetween(today, periodEnd.end)
     if (daysLeft <= days) {
       reminders.push({
         id: `plan-${periodEnd.bill.id}`,
         kind: 'plan',
         title: `Your plan period ends ${dayWord(daysLeft)}`,
-        body: `Your current billing period ends on ${periodEnd.end.toDateString()}. Settle your next bill on time to avoid interruption.`,
+        body: `Your current billing period ends on ${dayText(periodEnd.end)}. Settle your next bill on time to avoid interruption.`,
         daysLeft,
         eventDate: periodEnd.end,
       })

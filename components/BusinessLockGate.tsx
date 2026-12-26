@@ -84,7 +84,7 @@ export function BusinessLockGate() {
         {bank ? <Text style={styles.detail}>Bank: {bank}</Text> : null}
         <Text style={styles.body}>Once Bizoft records your payment, your access comes back right away.</Text>
         <View style={styles.actions}>
-          <Pressable style={styles.ghost} onPress={() => void supabase.auth.signOut()} accessibilityRole="button">
+          <Pressable style={styles.ghost} onPress={() => void supabase.auth.signOut({ scope: 'local' })} accessibilityRole="button">
             <Text style={styles.ghostText}>Sign out</Text>
           </Pressable>
           <Pressable style={styles.primary} disabled={checking} onPress={() => void check()} accessibilityRole="button">

@@ -138,7 +138,7 @@ export default function CollectionsScreen() {
         text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
-          await supabase.auth.signOut()
+          await supabase.auth.signOut({ scope: 'local' })
           router.replace('/login')
         },
       },

@@ -72,7 +72,7 @@ export function BiometricGate() {
   }, [shouldLock, prompt])
 
   async function signOut() {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     setLocked(false)
   }
 
