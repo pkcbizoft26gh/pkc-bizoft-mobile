@@ -627,4 +627,3 @@ const styles = StyleSheet.create({
   photoImg: { width: '100%', height: '100%' },
   error: { color: colors.danger, fontSize: 12, marginTop: 10 },
 })
-
