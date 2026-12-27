@@ -77,6 +77,7 @@ export default function BackboneScreen() {
   const [creating, setCreating] = useState(false)
   const [finishing, setFinishing] = useState<BackboneJob | null>(null)
   const [materialsJob, setMaterialsJob] = useState<BackboneJob | null>(null)
+  const [truckJob, setTruckJob] = useState<BackboneJob | null>(null)
 
   const load = useCallback(async () => {
     const {
@@ -150,9 +151,9 @@ export default function BackboneScreen() {
         ) : null}
         {job.status === 'in_progress' && job.technician_user_id === me ? (
           <>
-            <Pressable onPress={() => router.push('/materials')} style={styles.ghostBtn}>
+            <Pressable onPress={() => setTruckJob(job)} style={styles.ghostBtn}>
               <Ionicons name="cube-outline" size={15} color={colors.accent} />
-              <Text style={styles.ghostText}>Take materials</Text>
+              <Text style={styles.ghostText}>Truck materials</Text>
             </Pressable>
             <Pressable onPress={() => setFinishing(job)} style={styles.mainBtn}>
               <Text style={styles.mainText}>Finish</Text>
@@ -160,10 +161,15 @@ export default function BackboneScreen() {
           </>
         ) : null}
         {job.status === 'done' ? (
-          <Pressable onPress={() => setMaterialsJob(job)} style={styles.ghostBtn}>
-            <Ionicons name="cube-outline" size={15} color={colors.accent} />
-            <Text style={styles.ghostText}>Materials / return</Text>
-          </Pressable>
+          <>
+            <Pressable onPress={() => setMaterialsJob(job)} style={styles.ghostBtn}>
+              <Ionicons name="cube-outline" size={15} color={colors.accent} />
+              <Text style={styles.ghostText}>Office materials / return</Text>
+            </Pressable>
+            <Pressable onPress={() => setTruckJob(job)} style={styles.ghostBtn}>
+              <Text style={styles.ghostText}>Truck use</Text>
+            </Pressable>
+          </>
         ) : null}
       </View>
     </GlassCard>
@@ -218,7 +224,111 @@ export default function BackboneScreen() {
         job={materialsJob ? { kind: 'backbone', id: materialsJob.id, title: materialsJob.title } : null}
         onClose={() => setMaterialsJob(null)}
       />
+      <TruckMaterialsModal job={truckJob} onClose={() => setTruckJob(null)} />
     </View>
+  )
+}
+
+type TruckItem = { item_id: string; name: string; unit: string; available: number }
+type TruckUse = { id: string; item_id: string; name: string; unit: string; qty: number }
+type TruckMaterials = { configured: boolean; items: TruckItem[]; used: TruckUse[] }
+
+function requestUuid() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16)
+  })
+}
+
+function TruckMaterialsModal({ job, onClose }: { job: BackboneJob | null; onClose: () => void }) {
+  const [data, setData] = useState<TruckMaterials | null>(null)
+  const [itemId, setItemId] = useState('')
+  const [quantity, setQuantity] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [request, setRequest] = useState<{ key: string; id: string } | null>(null)
+
+  const load = useCallback(async (id: string) => {
+    const { data: result, error: rpcError } = await supabase.rpc('backbone_truck_materials', { p_job: id })
+    if (rpcError) throw rpcError
+    setData(result as TruckMaterials)
+  }, [])
+
+  useEffect(() => {
+    if (!job) return
+    setData(null)
+    setError('')
+    void load(job.id).catch((e) => setError(friendlyError(e, 'Could not load truck materials.')))
+  }, [job, load])
+
+  if (!job) return null
+  const chosen = data?.items.find((item) => item.item_id === itemId)
+
+  async function record() {
+    if (!job || !chosen) return setError('Choose a material on the truck.')
+    const qty = Number(quantity)
+    if (!Number.isFinite(qty) || qty <= 0 || Math.round(qty * 100) !== qty * 100 || qty > chosen.available) {
+      return setError(`Enter a quantity from 0.01 to ${chosen.available} ${chosen.unit}.`)
+    }
+    const key = `${job.id}:${chosen.item_id}:${qty}`
+    const id = request?.key === key ? request.id : requestUuid()
+    setRequest({ key, id })
+    setSaving(true)
+    setError('')
+    try {
+      const { error: rpcError } = await supabase.rpc('record_backbone_truck_use', {
+        p_job: job.id, p_item: chosen.item_id, p_qty: qty, p_request: id,
+      })
+      if (rpcError) throw rpcError
+      await load(job.id)
+      setItemId('')
+      setQuantity('')
+      setRequest(null)
+    } catch (e) {
+      setError(friendlyError(e, 'Could not record material use. Check the job history before retrying.'))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.sheet}>
+          <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 560 }}>
+            <Text style={styles.sheetTitle}>Truck materials: {job.title}</Text>
+            <Text style={styles.muted}>Record what was actually installed or consumed. These quantities come off the truck, not the office.</Text>
+            {!data && !error ? <ActivityIndicator color={colors.accent} /> : null}
+            {data && !data.configured ? <Text style={styles.error}>Admin must link the service truck stock record before you can record materials.</Text> : null}
+            {data?.configured ? (
+              <>
+                {job.status === 'in_progress' ? <Text style={styles.section}>AVAILABLE ON TRUCK</Text> : null}
+                {job.status === 'in_progress' ? data.items.map((item) => (
+                  <Pressable key={item.item_id} onPress={() => { setItemId(item.item_id); setRequest(null) }}
+                    style={[styles.ghostBtn, { marginBottom: 7 }, itemId === item.item_id && { borderColor: colors.accent }]}>
+                    <Text style={styles.ghostText}>{item.name} · {item.available} {item.unit}</Text>
+                  </Pressable>
+                )) : null}
+                {job.status === 'in_progress' && data.items.length === 0 ? <Text style={styles.muted}>No available truck materials recorded.</Text> : null}
+                {job.status === 'in_progress' && chosen ? <TextInput value={quantity} onChangeText={(value) => { setQuantity(value); setRequest(null) }}
+                  placeholder={`Quantity used (${chosen.unit})`} placeholderTextColor={colors.muted}
+                  keyboardType="decimal-pad" style={styles.input} /> : null}
+                {job.status === 'in_progress' && chosen ? <Pressable onPress={() => void record()} disabled={saving} style={[styles.sheetBtn, saving && { opacity: 0.6 }]}>
+                  <Text style={styles.mainText}>{saving ? 'Recording…' : 'Record used material'}</Text>
+                </Pressable> : null}
+                <Text style={styles.section}>RECORDED ON THIS JOB</Text>
+                {data.used.map((entry) => <Text key={entry.id} style={styles.muted}>{entry.qty} {entry.unit} {entry.name}</Text>)}
+                {data.used.length === 0 ? <Text style={styles.muted}>No truck materials recorded yet.</Text> : null}
+              </>
+            ) : null}
+            {error ? <Text style={styles.error}>{error}</Text> : null}
+            <Pressable onPress={onClose} style={[styles.sheetBtn, styles.ghostSheetBtn, { marginTop: 16 }]}>
+              <Text style={[styles.mainText, { color: colors.text }]}>Close</Text>
+            </Pressable>
+          </ScrollView>
+        </View>
+      </View>
+    </Modal>
   )
 }
 
@@ -260,7 +370,7 @@ function CreateModal({ visible, onClose, onCreated }: { visible: boolean; onClos
     setDetails('')
     onCreated()
     onClose()
-    Alert.alert('Backbone job started', 'The admin was told. Take the materials you need for it in Materials.')
+    Alert.alert('Backbone job started', 'The admin was told. Record any materials used from the truck on this job.')
   }
 
   return (
@@ -517,3 +627,4 @@ const styles = StyleSheet.create({
   photoImg: { width: '100%', height: '100%' },
   error: { color: colors.danger, fontSize: 12, marginTop: 10 },
 })
+
