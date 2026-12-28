@@ -272,8 +272,9 @@ function TruckMaterialsModal({ job, onClose }: { job: BackboneJob | null; onClos
 
   async function record() {
     if (!job || !chosen) return setError('Choose a material on the truck.')
-    const qty = Number(quantity)
-    if (!Number.isFinite(qty) || qty <= 0 || Math.round(qty * 100) !== qty * 100 || qty > chosen.available) {
+    const quantityText = quantity.trim().replace(',', '.')
+    const qty = Number(quantityText)
+    if (!/^\d+(?:\.\d{1,2})?$/.test(quantityText) || !Number.isFinite(qty) || qty <= 0 || qty > chosen.available) {
       return setError(`Enter a quantity from 0.01 to ${chosen.available} ${chosen.unit}.`)
     }
     const key = `${job.id}:${holderId}:${chosen.item_id}:${qty}`
