@@ -2,7 +2,7 @@
   "expo": {
     "name": "PKC NetLink",
     "slug": "pkc-bizoft-mobile",
-    "version": "1.2.8",
+    "version": "1.3.10",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "scheme": "pkcbizoft",
@@ -30,7 +30,7 @@
     "android": {
       "package": "com.pkcbizoft.mobile",
       "googleServicesFile": "./google-services.json",
-      "versionCode": 113,
+      "versionCode": 129,
       "adaptiveIcon": {
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#050B14"
@@ -56,6 +56,13 @@
     },
     "experiments": {
       "baseUrl": "/app"
+    },
+    "owner": "pkc-netlink",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "0a256291-d5ab-4062-a0ca-ce20ad276a2a"
+      }
     }
   }
 }

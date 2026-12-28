@@ -23,7 +23,7 @@ const HIDE_SITE_CHROME = `
 (function () {
   var style = document.createElement('style');
   style.textContent =
-    'nav[aria-label="Primary navigation"], nav[aria-label="Legal pages"], [aria-label="Cookie notice"] { display: none !important; }' +
+    'nav[aria-label="Primary navigation"], nav[aria-label="Legal pages"], [aria-label="Cookie notice"], footer[data-public-page] { display: none !important; }' +
     'main > div { padding-top: 8px !important; }';
   (document.head || document.documentElement).appendChild(style);
 })();

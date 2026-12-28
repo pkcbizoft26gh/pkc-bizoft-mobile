@@ -214,7 +214,7 @@ export default function TechnicianProfileScreen() {
          * plans, service areas, or customer-specific data.
          *
          * If a technician does not have a clients row,
-         * the phone simply remains "Not configured".
+         * the phone simply remains "Not set".
          */
         const {
           data: linkedClient,
@@ -265,7 +265,7 @@ export default function TechnicianProfileScreen() {
         text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
-          await supabase.auth.signOut()
+          await supabase.auth.signOut({ scope: 'local' })
           router.replace('/login')
         },
       },
@@ -274,13 +274,13 @@ export default function TechnicianProfileScreen() {
 
   function formatBirthday(value: string | null) {
     if (!value) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const date = new Date(`${value}T00:00:00`)
 
     if (Number.isNaN(date.getTime())) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     return date.toLocaleDateString('en-US', {
@@ -292,7 +292,7 @@ export default function TechnicianProfileScreen() {
 
   function calculateAge(value: string | null) {
     if (!value) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const birthday = new Date(
@@ -300,7 +300,7 @@ export default function TechnicianProfileScreen() {
     )
 
     if (Number.isNaN(birthday.getTime())) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const today = new Date()
@@ -325,7 +325,7 @@ export default function TechnicianProfileScreen() {
 
     return age >= 0
       ? String(age)
-      : 'Not configured'
+      : 'Not set'
   }
 
   function getStatusLabel() {
@@ -440,7 +440,7 @@ export default function TechnicianProfileScreen() {
             label="Email"
             value={
               email ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -466,7 +466,7 @@ export default function TechnicianProfileScreen() {
             label="Gender"
             value={
               profile?.gender?.trim() ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -475,7 +475,7 @@ export default function TechnicianProfileScreen() {
             label="Phone Number"
             value={
               phoneNumber ||
-              'Not configured'
+              'Not set'
             }
             last
           />
@@ -491,7 +491,7 @@ export default function TechnicianProfileScreen() {
             label="Purok"
             value={
               profile?.purok?.trim() ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -500,7 +500,7 @@ export default function TechnicianProfileScreen() {
             label="Barangay"
             value={
               barangayName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -509,7 +509,7 @@ export default function TechnicianProfileScreen() {
             label="City / Municipality"
             value={
               cityName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -518,7 +518,7 @@ export default function TechnicianProfileScreen() {
             label="Province"
             value={
               provinceName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -527,7 +527,7 @@ export default function TechnicianProfileScreen() {
             label="Region"
             value={
               regionName ||
-              'Not configured'
+              'Not set'
             }
             last
           />

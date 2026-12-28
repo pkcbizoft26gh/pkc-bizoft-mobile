@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, Text
 import { Ionicons } from '@expo/vector-icons'
 
 import { Alert } from '@/components/AppAlert'
+import { QtyInput } from '@/components/QtyInput'
 import { colors, radii } from '@/constants/theme'
 import { friendlyError } from '@/lib/errors'
 import {
@@ -15,7 +16,7 @@ import {
   type MaterialLine,
 } from '@/lib/jobMaterials'
 
-/** Steppers for "how much of what I took did I use" (0 .. taken). */
+/** Type-in quantities (with optional - / +) for "how much of what I took did I use" (0 .. taken). */
 export function UsedMaterialsEditor({
   lines,
   used,
@@ -29,8 +30,6 @@ export function UsedMaterialsEditor({
     <>
       {lines.map((line) => {
         const value = used[line.item_id] ?? line.out
-        const step = (delta: number) =>
-          onChange({ ...used, [line.item_id]: Math.min(line.out, Math.max(0, Math.round((value + delta) * 100) / 100)) })
         return (
           <View key={line.item_id} style={styles.row}>
             <View style={{ flex: 1 }}>
@@ -39,13 +38,12 @@ export function UsedMaterialsEditor({
                 Took {fmtQty(line.out)} {line.unit ?? ''} · bring back {fmtQty(Math.max(0, line.out - value - line.returned))}
               </Text>
             </View>
-            <Pressable onPress={() => step(-1)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Used one less ${line.name}`}>
-              <Ionicons name="remove-circle-outline" size={26} color={colors.accent} />
-            </Pressable>
-            <Text style={styles.qty}>{fmtQty(value)}</Text>
-            <Pressable onPress={() => step(1)} hitSlop={8} accessibilityRole="button" accessibilityLabel={`Used one more ${line.name}`}>
-              <Ionicons name="add-circle-outline" size={26} color={colors.accent} />
-            </Pressable>
+            <QtyInput
+              value={value}
+              max={line.out}
+              label={line.name}
+              onChange={(n) => onChange({ ...used, [line.item_id]: n })}
+            />
           </View>
         )
       })}

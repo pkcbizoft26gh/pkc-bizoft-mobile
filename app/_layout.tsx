@@ -26,6 +26,7 @@ import { BiometricGate } from '../components/BiometricGate';
 import { BusinessLockGate } from '../components/BusinessLockGate';
 import { installErrorReporter, setCurrentScreen } from '../lib/errorReporter';
 import { APP_NAME } from '@/lib/business'
+import { friendlyError } from '@/lib/errors'
 
 // Remembers which screen is open and reports crashes (see lib/errorReporter).
 function ErrorReporterHost() {
@@ -47,7 +48,7 @@ async function sendReply(requestId: string, reply: string, notificationId: strin
     const { error } = await supabase.rpc('send_ticket_message', { p_request_id: requestId, p_body: text });
     if (error) {
       // Keep what they typed: the chat opens and they can send it again from there.
-      Alert.alert('Reply not sent', `${error.message || 'Please try again.'}\n\nYour reply: "${text}"`);
+      Alert.alert('Reply not sent', `${friendlyError(error, 'Please try again.')}\n\nYour reply: "${text}"`);
     }
   }
   void Notifications.dismissNotificationAsync(notificationId).catch(() => {});

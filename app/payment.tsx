@@ -49,6 +49,7 @@ import { PayQrCard } from '@/components/GcashQrCard'
 import { isQrMethod, QR_WALLETS, type QrMethod } from '@/lib/payQr'
 import { colors, radii } from '@/constants/theme'
 import { GlassCard } from '@/components/GlassCard'
+import { InstallFeeDueCard } from '@/components/InstallFeeDueCard'
 import { PAY_ALL, PayBillSheet, type PayPrefill } from '@/components/PayBillSheet'
 import { ReceiptModal } from '@/components/ReceiptModal'
 import { useLiveRefresh } from '@/lib/live'
@@ -598,11 +599,24 @@ export default function PaymentScreen() {
   const newCustomer = isNewCustomer(client)
   const installFee = newCustomer ? (liveInstallFee ?? 0) : 0
 
+  // Installed but the one-time installation fee is still unpaid (install request
+  // left at "Installed - payment pending" — e.g. the first payment was withdrawn
+  // or rejected). The new-customer payment form is hidden once the account is
+  // active+installed, so this lets them re-pay the fee. See InstallFeeDueCard.
+  const installPendingRequest = useMemo(
+    () => requests.find((r) => (r.status || '').toLowerCase() === 'installed - payment pending') || null,
+    [requests],
+  )
+  const installFeePaymentPending = useMemo(
+    () =>
+      !!installPendingRequest &&
+      submissions.some((s) => s.service_request_id === installPendingRequest.id && s.status === 'Pending'),
+    [installPendingRequest, submissions],
+  )
 
-  const serviceLocation =
-    client?.area?.trim() ||
-    client?.map_location?.trim() ||
-    'Tagnanan, Mabini, Davao de Oro'
+
+  // The saved service address; empty when the account has none (the GPS pin is sent instead).
+  const serviceLocation = client?.area?.trim() || client?.map_location?.trim() || ''
 
   // Default the GCash number to the mobile number already on the account.
   useEffect(() => {
@@ -914,7 +928,7 @@ export default function PaymentScreen() {
       )
     } catch (error) {
       if (isNetworkError(error)) reportNetworkFailure()
-      Alert.alert('Could not send request', error instanceof Error ? error.message : 'Please try again.')
+      Alert.alert('Could not send request', friendlyError(error, 'Please try again.'))
     } finally {
       setSubmittingRequest(false)
     }
@@ -1043,7 +1057,7 @@ export default function PaymentScreen() {
               }
             : {
                 installation_location_type: 'current',
-                installation_area: serviceLocation,
+                installation_area: serviceLocation || null,
               }
 
         await supabase
@@ -1259,6 +1273,15 @@ export default function PaymentScreen() {
           </GlassCard>
         ) : null}
 
+        {client?.id && installPendingRequest && (installFeePaymentPending || (liveInstallFee ?? 0) > 0) ? (
+          <InstallFeeDueCard
+            clientId={client.id}
+            fee={liveInstallFee ?? 0}
+            pending={installFeePaymentPending}
+            onPaid={loadPaymentData}
+          />
+        ) : null}
+
         {overdueBills.length > 0 || client?.disconnection_flag ? (
           <GlassCard style={styles.overdueCard}>
             <View style={styles.overdueRow}>
@@ -1422,7 +1445,7 @@ export default function PaymentScreen() {
 
               <Text style={styles.infoValue}>
                 {client?.installation_status ||
-                  'Not configured'}
+                  'Not set'}
               </Text>
 
               {client?.install_date ? (
@@ -1655,7 +1678,7 @@ export default function PaymentScreen() {
               </View>
 
               {([
-                { key: 'current', title: 'Use my current location', text: serviceLocation },
+                { key: 'current', title: 'Use my current location', text: serviceLocation || "Your phone's GPS pin is sent with the request." },
                 { key: 'other', title: 'Install at another location', text: 'Choose a different address' },
               ] as const).map((option) => (
                 <Pressable
@@ -2194,8 +2217,8 @@ export default function PaymentScreen() {
                     </Text>
 
                     <Text style={styles.listSubtitle}>
-                      {bill.billing_period_start && bill.billing_period_end
-                        ? `${formatDate(bill.billing_period_start)} – ${formatDate(bill.billing_period_end)}`
+                      {bill.bill_date && bill.due_date
+                        ? `${formatDate(bill.bill_date)} – ${formatDate(bill.due_date)}`
                         : bill.bill_type || 'Monthly bill'}
                       {'\n'}
                       {billDates(bill) ?? `Due ${formatDate(bill.due_date)}`}

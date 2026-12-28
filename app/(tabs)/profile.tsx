@@ -336,7 +336,7 @@ export default function ProfileScreen() {
         text: 'Sign out',
         style: 'destructive',
         onPress: async () => {
-          await supabase.auth.signOut()
+          await supabase.auth.signOut({ scope: 'local' })
           router.replace('/login')
         },
       },
@@ -345,13 +345,13 @@ export default function ProfileScreen() {
 
   function formatBirthday(value: string | null) {
     if (!value) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const date = new Date(`${value}T00:00:00`)
 
     if (Number.isNaN(date.getTime())) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     return date.toLocaleDateString('en-US', {
@@ -363,7 +363,7 @@ export default function ProfileScreen() {
 
   function calculateAge(value: string | null) {
     if (!value) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const birthday = new Date(
@@ -371,7 +371,7 @@ export default function ProfileScreen() {
     )
 
     if (Number.isNaN(birthday.getTime())) {
-      return 'Not configured'
+      return 'Not set'
     }
 
     const today = new Date()
@@ -396,7 +396,7 @@ export default function ProfileScreen() {
 
     return age >= 0
       ? String(age)
-      : 'Not configured'
+      : 'Not set'
   }
 
   function getStatusLabel() {
@@ -441,21 +441,21 @@ export default function ProfileScreen() {
   const gender =
     client?.gender?.trim() ||
     profile?.gender?.trim() ||
-    'Not configured'
+    'Not set'
 
   const phoneNumber =
     client?.mobile_number?.trim() ||
-    'Not configured'
+    'Not set'
 
   const statusLabel = getStatusLabel()
 
   const address =
     client?.address?.trim() ||
-    'Not configured'
+    'Not set'
 
   const mapLocation =
     client?.map_location?.trim() ||
-    'Not configured'
+    'Not set'
 
   const technicians =
     client?.technicians?.trim() ||
@@ -463,15 +463,15 @@ export default function ProfileScreen() {
 
   const planName =
     planLabel(client?.plan_name?.trim()) ||
-    'Not configured'
+    'Not set'
 
   const area =
     client?.area?.trim() ||
-    'Not configured'
+    'Not set'
 
   const installationStatus =
     client?.installation_status?.trim() ||
-    'Not configured'
+    'Not set'
 
   const accountId =
     client?.account_id?.trim() ||
@@ -479,17 +479,17 @@ export default function ProfileScreen() {
 
   const pppoeName =
     client?.pppoe_name?.trim() ||
-    'Not configured'
+    'Not set'
 
   const referralCode =
     client?.referral_code?.trim() ||
-    'Not configured'
+    'Not set'
 
   const coordinates =
     client?.latitude != null &&
     client?.longitude != null
       ? `${client.latitude}, ${client.longitude}`
-      : 'Not configured'
+      : 'Not set'
 
   return (
     <View style={styles.root}>
@@ -646,7 +646,7 @@ export default function ProfileScreen() {
             label="Purok"
             value={
               profile?.purok?.trim() ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -655,7 +655,7 @@ export default function ProfileScreen() {
             label="Barangay"
             value={
               barangayName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -664,7 +664,7 @@ export default function ProfileScreen() {
             label="City / Municipality"
             value={
               cityName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -673,7 +673,7 @@ export default function ProfileScreen() {
             label="Province"
             value={
               provinceName ||
-              'Not configured'
+              'Not set'
             }
           />
 
@@ -682,7 +682,7 @@ export default function ProfileScreen() {
             label="Region"
             value={
               regionName ||
-              'Not configured'
+              'Not set'
             }
             last
           />

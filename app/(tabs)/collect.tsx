@@ -56,12 +56,35 @@ type OpenBill = {
   stage: string | null
   last_visit_outcome?: VisitOutcome | null
   last_visit_at?: string | null
+  billing_schedule?: string | null
+}
+
+type Schedule = 'all' | 'mid_month' | 'end_of_month'
+const SCHEDULE_LABEL: Record<Exclude<Schedule, 'all'>, string> = {
+  mid_month: 'Mid-month',
+  end_of_month: 'End of month',
 }
 
 const peso = (n: unknown) =>
   `₱${Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 
 const PAYERS = ['The customer', 'Family member', 'Neighbor']
+
+// Today in the Philippines (UTC+8) as YYYY-MM-DD, to compare with a bill's due_date.
+const todayPH = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+
+function dueText(due: string | null) {
+  if (!due) return null
+  const d = new Date(`${due.slice(0, 10)}T00:00:00`)
+  return `Due ${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
+}
+
+// "Not due yet" = a future due date and nothing overdue. These are hidden from
+// the browse list (a collector only works due/overdue bills), but a search still
+// finds them so early payments can still be collected.
+function isNotDueYet(bill: OpenBill) {
+  return bill.days_overdue <= 0 && !!bill.due_date && bill.due_date.slice(0, 10) > todayPH()
+}
 
 // The full unpaid list, saved each time it loads with signal, so a collector with
 // no mobile data can still find the customer. Kept per signed-in collector, only
@@ -126,6 +149,7 @@ export default function CollectScreen() {
 
   const [bills, setBills] = useState<OpenBill[]>([])
   const [search, setSearch] = useState('')
+  const [schedule, setSchedule] = useState<Schedule>('all')
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -193,14 +217,31 @@ export default function CollectScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOnline])
 
+  const searching = Boolean(search.trim())
+
+  // The browse list hides "not due yet" bills; a search shows everything it matches.
+  const shown = useMemo(() => bills.filter((bill) => searching || !isNotDueYet(bill)), [bills, searching])
+
+  // How many of the shown bills fall in each billing cycle, for the chips.
+  const scheduleCounts = useMemo(() => {
+    let mid = 0
+    let end = 0
+    for (const bill of shown) {
+      if (bill.billing_schedule === 'mid_month') mid += 1
+      else if (bill.billing_schedule === 'end_of_month') end += 1
+    }
+    return { all: shown.length, mid_month: mid, end_of_month: end }
+  }, [shown])
+
   const sections = useMemo(() => {
     const groups = new Map<string, OpenBill[]>()
-    for (const bill of bills) {
+    for (const bill of shown) {
+      if (schedule !== 'all' && bill.billing_schedule !== schedule) continue
       const key = (bill.area || 'No area').trim()
       groups.set(key, [...(groups.get(key) || []), bill])
     }
     return [...groups.entries()]
-  }, [bills])
+  }, [shown, schedule])
 
   function open(bill: OpenBill) {
     // Offline, the saved list doesn't know about cash already kept on this phone.
@@ -376,6 +417,24 @@ export default function CollectScreen() {
         ) : null}
       </View>
 
+      {/* Filter the unpaid list by billing cycle, so a collector can work one schedule at a time. */}
+      <View style={styles.filterRow}>
+        {(['all', 'mid_month', 'end_of_month'] as Schedule[]).map((key) => (
+          <Pressable
+            key={key}
+            onPress={() => setSchedule(key)}
+            style={[styles.filterChip, schedule === key && styles.filterChipOn]}
+          >
+            <Text style={[styles.filterChipText, schedule === key && { color: colors.bg }]}>
+              {key === 'all' ? `All (${scheduleCounts.all})` : `${SCHEDULE_LABEL[key]} (${scheduleCounts[key]})`}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      {!searching ? (
+        <Text style={styles.filterHint}>Showing bills due or overdue. Search a name to collect one that isn’t due yet.</Text>
+      ) : null}
+
       {queue.length > 0 && (
         <View style={styles.queueCard}>
           <Text style={styles.queueTitle}>
@@ -403,8 +462,16 @@ export default function CollectScreen() {
           <ActivityIndicator color={colors.accent} style={{ marginTop: spacing.xl }} />
         ) : loadError ? (
           <Text style={styles.error}>{loadError}</Text>
-        ) : bills.length === 0 ? (
-          <Text style={styles.empty}>{search ? 'No unpaid bill matches that.' : 'No unpaid bills. Nice work!'}</Text>
+        ) : sections.length === 0 ? (
+          <Text style={styles.empty}>
+            {search
+              ? 'No unpaid bill matches that.'
+              : bills.length > 0
+                ? schedule !== 'all'
+                  ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} bills due right now.`
+                  : 'Nothing due right now. Bills that are not due yet are hidden — search a name to collect one early.'
+                : 'No unpaid bills. Nice work!'}
+          </Text>
         ) : (
           sections.map(([area, rows]) => (
             <View key={area}>
@@ -418,7 +485,7 @@ export default function CollectScreen() {
                       {bill.customer_name || 'Unnamed customer'}
                     </Text>
                     <Text style={styles.meta} numberOfLines={1}>
-                      {[bill.account_id, bill.bill_id, bill.address].filter(Boolean).join(' · ')}
+                      {[dueText(bill.due_date), bill.address].filter(Boolean).join(' · ')}
                     </Text>
                     {bill.last_visit_outcome && bill.last_visit_at ? (
                       <Text style={styles.visitTag} numberOfLines={1}>
@@ -433,6 +500,10 @@ export default function CollectScreen() {
                       <Text style={[styles.late, { color: colors.warning }]}>Waiting for Accounting</Text>
                     ) : bill.days_overdue > 0 ? (
                       <Text style={styles.late}>{bill.days_overdue} day{bill.days_overdue === 1 ? '' : 's'} late</Text>
+                    ) : bill.due_date && bill.due_date.slice(0, 10) <= todayPH() ? (
+                      <Text style={[styles.late, { color: colors.warning }]}>
+                        {bill.due_date.slice(0, 10) === todayPH() ? 'Due today' : 'Due'}
+                      </Text>
                     ) : (
                       <Text style={[styles.late, { color: colors.muted }]}>Not due yet</Text>
                     )}
@@ -543,6 +614,14 @@ const styles = StyleSheet.create({
     borderColor: colors.border, borderWidth: 1, borderRadius: radii.md, paddingHorizontal: spacing.md, marginBottom: spacing.md,
   },
   searchInput: { flex: 1, color: colors.text, paddingVertical: 12, fontSize: 15 },
+  filterRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.md },
+  filterChip: {
+    borderColor: colors.border, borderWidth: 1, borderRadius: radii.round,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  filterChipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
+  filterChipText: { color: colors.text, fontWeight: '700', fontSize: 13 },
+  filterHint: { color: colors.muted, fontSize: 12, lineHeight: 16, marginBottom: spacing.md, marginTop: -spacing.xs },
   savedNote: {
     color: colors.warning,
     fontSize: 12,

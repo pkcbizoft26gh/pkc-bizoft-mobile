@@ -25,9 +25,14 @@ import { RobotMark } from '@/components/RobotMark'
 import { ServiceRatingModal } from '@/components/RatingPrompt'
 import { useDecorativeMotion } from '@/lib/performance'
 import { supabase } from '@/lib/supabase'
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { fetchBills, formatDay, openBills, totalBalance } from '@/lib/billing'
 import { matchTopicId, formatBillAnswer, formatPlanAnswer, formatNextJobAnswer, type AccountSummary, type TechJobSummary } from '@/lib/helpbot'
 import { lineMatch, useLineId } from '../lib/currentLine'
+
+const HINT_KEY = 'helpbot_hint_starts_v1'
+const HINT_MAX_STARTS = 3
+let hintShownThisStart = false
 
 // A small help bot for customers. It answers common questions from a fixed list
 // (no LLM, no API key) with typo- and Bisaya-tolerant matching, and for bill/plan
@@ -393,23 +398,31 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
   const current = useRef({ x: width - SIZE - MARGIN, y: height - SIZE - BOTTOM_LIMIT - 70 })
   const dragging = useRef(false)
 
-  // The bot "speaks" now and then so customers know to tap it when stuck.
+  // The bot says "Need help?" once per app start, and only for the first few starts, so the
+  // hint does not keep covering the screen once people know it is there.
   const [bubbleVisible, setBubbleVisible] = useState(false)
   const [onRight, setOnRight] = useState(true)
   const [nearTop, setNearTop] = useState(false)
 
   useEffect(() => {
-    let hideTimer: ReturnType<typeof setTimeout>
-    const show = () => {
-      setBubbleVisible(true)
-      hideTimer = setTimeout(() => setBubbleVisible(false), 7000)
-    }
-    const first = setTimeout(show, 2500)
-    const repeat = setInterval(show, 45000)
+    let hideTimer: ReturnType<typeof setTimeout> | undefined
+    let first: ReturnType<typeof setTimeout> | undefined
+    let alive = true
+    void (async () => {
+      if (hintShownThisStart) return
+      const seen = Number(await AsyncStorage.getItem(HINT_KEY).catch(() => null)) || 0
+      if (!alive || seen >= HINT_MAX_STARTS) return
+      hintShownThisStart = true
+      first = setTimeout(() => {
+        setBubbleVisible(true)
+        void AsyncStorage.setItem(HINT_KEY, String(seen + 1)).catch(() => {})
+        hideTimer = setTimeout(() => setBubbleVisible(false), 5000)
+      }, 2500)
+    })()
     return () => {
-      clearTimeout(first)
-      clearTimeout(hideTimer)
-      clearInterval(repeat)
+      alive = false
+      if (first) clearTimeout(first)
+      if (hideTimer) clearTimeout(hideTimer)
     }
   }, [])
 
@@ -589,7 +602,7 @@ export function HelpBot({ role = 'customer' }: { role?: 'customer' | 'technician
                         <View style={styles.headerText}>
                           <Text style={styles.jobTitle}>{job.issue_type || (job.request_type === 'repair' ? 'Repair' : 'Installation')}</Text>
                           <Text style={styles.subtitle}>
-                            {job.status || 'Pending'} · {new Date(job.created_at).toLocaleDateString()}
+                            {job.status || 'Pending'} · {formatDay(job.created_at)}
                           </Text>
                         </View>
                         <Ionicons name="chevron-forward" size={18} color={colors.muted} />

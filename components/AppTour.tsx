@@ -38,37 +38,21 @@ const CUSTOMER_TABS = ['customer', 'requests', 'referrals', 'profile']
 const TECHNICIAN_TABS = ['technician', 'jobs', 'materials', 'technician-profile']
 
 const CUSTOMER_STEPS: Step[] = [
-  { route: '/customer', target: 'tab:customer', title: 'Home', text: 'Your main dashboard. Your plan, bills and progress start here.' },
-  { route: '/customer', target: 'apply-plan', optional: true, title: 'Apply for a plan', text: 'No plan yet? Start here. Pick a speed, then pay.' },
-  { route: '/customer', target: 'inbox-bell', optional: true, title: 'Notifications', text: 'New updates and reminders from Accounting show up here.' },
-  { route: '/customer', target: 'qa-plan', title: 'Plan & Bills', text: 'Tap to see your bills, pay, and compare plans.' },
-  { route: '/payment', target: 'pay-compare', optional: true, title: 'Compare plans', text: 'Every speed side by side, with prices.' },
-  {
-    route: '/payment',
-    title: 'Paying',
-    text: 'Choose GCash or bank, enter the reference number and upload your receipt. Accounting checks it, then you get a notice.',
-  },
-  { route: '/customer', target: 'qa-speed', title: 'Speed test', text: 'Check how fast your connection is right now.' },
-  { route: '/customer', target: 'qa-help', title: 'Report an issue', text: 'Something wrong? Tap here to tell us.' },
-  { route: '/requests', target: 'req-report', title: 'Requests', text: 'Describe the problem. A technician is assigned and you can chat with them.' },
-  { route: '/referrals', target: 'tab:referrals', title: 'Referrals', text: 'Invite friends and earn when they get installed.' },
-  { route: '/referrals', target: 'ref-share', optional: true, title: 'Share your code', text: 'Send your code to a friend. You earn a reward for each friend who joins.' },
-  { route: '/referrals', target: 'ref-withdraw', optional: true, title: 'Withdraw', text: 'Ask Accounting to send your rewards to GCash or a bank.' },
-  { route: '/profile', target: 'tab:profile', title: 'Profile', text: 'Your details, password, rating and help.' },
-  { route: '/profile', target: 'prof-help', optional: true, title: 'Help & legal', text: 'Replay this tour, or read the Terms and Privacy Policy.' },
-  { route: '/profile', target: 'prof-signout', optional: true, title: 'Sign out', text: 'The app asks "Are you sure?" first.' },
-  { route: '/customer', target: 'help-bot', optional: true, title: 'Help & technicians', text: 'Ask PKC Bot about plans, bills or GCash, or switch to Technicians to chat about your job. Drag it anywhere.' },
+  { route: '/customer', target: 'tab:customer', title: 'Home', text: 'Your plan, bills and the progress of your requests, all in one place.' },
+  { route: '/customer', target: 'apply-plan', optional: true, title: 'Apply for a plan', text: 'No plan yet? Start here. Pick a speed, then pay the installation fee.' },
+  { route: '/customer', target: 'qa-plan', title: 'Plan & Bills', text: 'See your bills and pay them: choose how you paid, enter the reference number and upload your receipt. Accounting checks it and you get a notice.' },
+  { route: '/customer', target: 'qa-help', title: 'Report an issue', text: 'Something wrong? Tell us here. A technician is assigned and you can chat with them.' },
+  { route: '/customer', target: 'inbox-bell', optional: true, title: 'Notifications', text: 'Bill reminders, outages and job updates show up here.' },
+  { route: '/referrals', target: 'tab:referrals', title: 'Referrals', text: 'Share your code with friends and earn when they are installed. Withdraw your rewards here too.' },
+  { route: '/profile', target: 'tab:profile', title: 'Profile', text: 'Your details, password, the Terms and Privacy Policy, this tour and sign out.' },
+  { route: '/customer', target: 'help-bot', optional: true, title: 'Help', text: 'Ask the help bot about plans, bills or payments, or chat with the technician on your job. Drag it anywhere.' },
 ]
 
 const TECHNICIAN_STEPS: Step[] = [
   { route: '/technician', target: 'tab:technician', title: 'Dashboard', text: 'Your next job, new messages and your numbers at a glance.' },
-  { route: '/jobs', target: 'tab:jobs', title: 'Jobs', text: 'Nearest open jobs first. You can hold up to 3.' },
-  { route: '/jobs', target: 'job-accept', optional: true, title: 'Accept a job', text: 'The job becomes yours. Choose solo or team up.' },
-  { route: '/jobs', target: 'job-arrived', optional: true, title: 'I have arrived', text: 'Starts the job and tells the customer you are there.' },
-  { route: '/materials', target: 'tab:materials', title: 'Materials', text: 'Log the materials you used on each job.' },
-  { route: '/materials', target: 'truck-card', optional: true, title: 'My truck', text: 'What you carry, with a warning when an item runs low.' },
-  { route: '/technician-profile', target: 'tab:technician-profile', title: 'Profile', text: 'Your details, help and this tour.' },
-  { route: '/technician-profile', target: 'prof-signout', optional: true, title: 'Sign out', text: 'The app asks "Are you sure?" first.' },
+  { route: '/jobs', target: 'tab:jobs', title: 'Jobs', text: 'Nearest open jobs first. Accept one, then tap I have arrived when you get there. You can hold up to 3.' },
+  { route: '/materials', target: 'tab:materials', title: 'Materials', text: 'Log the materials you used on each job and see what is on your truck.' },
+  { route: '/technician-profile', target: 'tab:technician-profile', title: 'Profile', text: 'Your details, help, this tour and sign out.' },
 ]
 
 const keyFor = (userId: string) => `app-tour-seen-v3-${userId}`
