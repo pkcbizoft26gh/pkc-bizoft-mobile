@@ -183,6 +183,7 @@ export default function JobsScreen() {
   const [jobLines, setJobLines] = useState<MaterialLine[]>([])
   const [jobUsed, setJobUsed] = useState<Record<string, number>>({})
   const progressRef = useRef<Record<string, Progress>>({})
+  const finishingRef = useRef(false)
   const [serialSaved, setSerialSaved] = useState(false)
   const [chatJob, setChatJob] = useState<Job | null>(null)
   const [signature, setSignature] = useState<Stroke[]>([])
@@ -612,7 +613,7 @@ export default function JobsScreen() {
   }, [loadJobs])
 
   const finishJob = useCallback(async () => {
-    if (!completing) return
+    if (!completing || finishingRef.current) return
 
     const isInstall = completing.job_type === 'installation'
     const note = resolutionText.trim()
@@ -644,6 +645,9 @@ export default function JobsScreen() {
       setCompleteError('Add a photo of the finished work first, so the customer can see it before signing.')
       return
     }
+
+    // Block overlapping submissions before GPS lookup or any network request.
+    finishingRef.current = true
 
     // Installations skip "I have arrived": record the check-in now, where the work was done.
     const checkInCoords = completing.arrived_at
@@ -735,6 +739,7 @@ export default function JobsScreen() {
       }
     } finally {
       setWorkingId(null)
+      finishingRef.current = false
     }
   }, [completing, resolutionText, beforePhoto, afterPhoto, installPhotos, ticks, serialSaved, signature, remoteSign, truckUsed, storeUse, jobLines, jobUsed, loadJobs])
 
