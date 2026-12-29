@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import * as FileSystem from 'expo-file-system/legacy'
+import { Platform } from 'react-native'
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator'
 
 import { supabase } from '@/lib/supabase'
@@ -64,20 +65,38 @@ export async function queuedCollections() {
   return (await read()).filter((c) => c.ownerId === userId)
 }
 
+async function asDataUrl(uri: string): Promise<string> {
+  if (uri.startsWith('data:')) return uri
+  const blob = await (await fetch(uri)).blob()
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the photo.'))
+    reader.readAsDataURL(blob)
+  })
+}
+
+async function deletePhoto(uri: string) {
+  if (Platform.OS === 'web') return // it leaves with its list entry
+  await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {})
+}
+
 /** Shrinks the camera photo (receipts stay readable) and keeps a copy that survives until it is sent. */
 export async function keepPhoto(uri: string, ref: string) {
   let source = uri
+  const maxSide = Platform.OS === 'web' ? 1280 : 1600 // browsers give the waiting list only about 5 MB
   try {
     const context = ImageManipulator.manipulate(uri)
     const first = await context.renderAsync()
-    if (Math.max(first.width, first.height) > 1600) {
-      context.resize(first.width >= first.height ? { width: 1600 } : { height: 1600 })
+    if (Math.max(first.width, first.height) > maxSide) {
+      context.resize(first.width >= first.height ? { width: maxSide } : { height: maxSide })
     }
     const image = await context.renderAsync()
     source = (await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.7 })).uri
   } catch {
     // keep the original photo
   }
+  if (Platform.OS === 'web') return asDataUrl(source) // a browser has no app folder: the photo is kept in the list itself
   const target = `${FileSystem.documentDirectory}collect-${ref}.jpg`
   await FileSystem.deleteAsync(target, { idempotent: true }) // a retake replaces the first photo
   await FileSystem.copyAsync({ from: source, to: target })
@@ -142,7 +161,7 @@ export async function flushCollections(): Promise<{ sent: number; waiting: numbe
         await sendOne(item, userId)
         list = list.filter((c) => c.ref !== item.ref)
         await write(list)
-        await FileSystem.deleteAsync(item.photo, { idempotent: true }).catch(() => {})
+        await deletePhoto(item.photo)
         sent += 1
       } catch (error) {
         const failed = (error as { item?: Collection & { networkError?: boolean } }).item
@@ -169,5 +188,5 @@ export async function discardCollection(ref: string) {
   const list = await read()
   const item = list.find((c) => c.ref === ref)
   await write(list.filter((c) => c.ref !== ref))
-  if (item) await FileSystem.deleteAsync(item.photo, { idempotent: true }).catch(() => {})
+  if (item) await deletePhoto(item.photo)
 }

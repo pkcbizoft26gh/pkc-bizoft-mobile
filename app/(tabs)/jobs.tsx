@@ -1543,7 +1543,7 @@ export default function JobsScreen() {
                   <View style={{ gap: 10 }}>
                     <Pressable
                       onPress={() => modeFor && void openCrewPicker(modeFor)}
-                      style={[styles.modalButton, { flex: 0 }]}
+                      style={[styles.modalButton, styles.stacked]}
                     >
                       <Text style={styles.modalButtonText}>Team up on this job</Text>
                     </Pressable>
@@ -1551,7 +1551,7 @@ export default function JobsScreen() {
                     <Pressable
                       onPress={() => goTo('OPEN JOBS - NEAREST FIRST')}
                       disabled={left === 0}
-                      style={[styles.modalButton, styles.modalGhost, { flex: 0 }, left === 0 && { opacity: 0.4 }]}
+                      style={[styles.modalButton, styles.modalGhost, styles.stacked, left === 0 && { opacity: 0.4 }]}
                     >
                       <Text style={styles.modalGhostText}>
                         {left > 0 ? `Accept more jobs (${left} left)` : 'Accept more jobs (limit reached)'}
@@ -1560,14 +1560,14 @@ export default function JobsScreen() {
 
                     <Pressable
                       onPress={() => goTo('MY ACTIVE JOBS')}
-                      style={[styles.modalButton, styles.modalGhost, { flex: 0 }]}
+                      style={[styles.modalButton, styles.modalGhost, styles.stacked]}
                     >
                       <Text style={styles.modalGhostText}>See my jobs ({active})</Text>
                     </Pressable>
 
                     <Pressable
                       onPress={() => setModeFor(null)}
-                      style={[styles.modalButton, styles.modalGhost, { flex: 0 }]}
+                      style={[styles.modalButton, styles.modalGhost, styles.stacked]}
                     >
                       <Text style={styles.modalGhostText}>
                         That&apos;s enough, keep {active === 1 ? 'my 1 job' : `my ${active} jobs`}
@@ -1950,7 +1950,7 @@ export default function JobsScreen() {
               onPress={() => setRemoteSign(value => !value)}
               accessibilityRole="switch"
               accessibilityState={{ checked: remoteSign }}
-              style={({ pressed }) => [styles.quickButton, { marginTop: 8 }, pressed && styles.buttonPressed]}
+              style={({ pressed }) => [styles.quickButton, styles.stacked, { marginTop: 8 }, pressed && styles.buttonPressed]}
             >
               <Ionicons name={remoteSign ? 'create-outline' : 'phone-portrait-outline'} size={16} color={colors.accent} />
               <Text style={styles.quickText}>
@@ -2605,6 +2605,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.accent,
   },
+  // For a button on its own line: `flex: 1` or `flex: 0` in a column loses its height in a browser.
+  stacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
   modalGhost: {
     backgroundColor: 'transparent',
     borderWidth: 1,

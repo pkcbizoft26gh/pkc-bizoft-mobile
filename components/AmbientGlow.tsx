@@ -99,7 +99,7 @@ function AmbientGlowBase() {
   const still = !useDecorativeMotion()
 
   return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.clip]}>
       <Grid width={width} height={height} />
       <Orb color={colors.accent} size={300} style={{ top: -130, right: -120 }} duration={14000} dx={-18} dy={24} still={still} />
       <Orb color={VIOLET} size={280} style={{ bottom: -110, left: -130 }} duration={17000} dx={22} dy={-20} still={still} />
@@ -110,6 +110,8 @@ function AmbientGlowBase() {
 export const AmbientGlow = memo(AmbientGlowBase)
 
 const styles = StyleSheet.create({
+  // The orbs hang past the edges. Without this a phone browser makes the page wider than the screen.
+  clip: { overflow: 'hidden' },
   gridV: {
     position: 'absolute',
     top: 0,
