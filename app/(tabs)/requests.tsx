@@ -166,103 +166,14 @@ export default function RequestsScreen() {
         return
       }
 
-      /*
-       * IMPORTANT:
-       *
-       * Do NOT use clients.technicians as the technician source.
-       *
-       * The technicians field is only free-form text and can contain
-       * outdated or incorrect names.
-       *
-       * The actual technician identity comes from:
-       *
-       * profiles.role = 'technician'
-       *
-       * Contact information comes from:
-       * profiles.email
-       * user_profiles.full_name
-       * user_profiles.mobile_number
-       */
+      // Do not use clients.technicians here: it is free text and can be out of date.
+      // The function returns only the contact card (name, phone, email) of this business's technicians.
       const { data: technicianRows, error: technicianError } =
-        await supabase
-          .from('profiles')
-          .select(`
-            id,
-            email,
-            role
-          `)
-          .eq('role', 'technician')
+        await supabase.rpc('customer_technicians')
 
       if (technicianError) throw technicianError
 
-      const technicianUserIds = (technicianRows ?? [])
-        .map(row => row.id)
-        .filter(Boolean)
-
-      let technicianProfiles: Technician[] = []
-
-      if (technicianUserIds.length > 0) {
-        const { data: userProfileRows, error: userProfileError } =
-          await supabase
-            .from('user_profiles')
-            .select(`
-              user_id,
-              full_name,
-              mobile_number
-            `)
-            .in('user_id', technicianUserIds)
-
-        if (userProfileError) throw userProfileError
-
-        const userProfileMap = new Map<
-          string,
-          {
-            full_name: string | null
-            mobile_number: string | null
-          }
-        >()
-
-        ;(userProfileRows ?? []).forEach(row => {
-          userProfileMap.set(row.user_id, {
-            full_name: row.full_name ?? null,
-            mobile_number: row.mobile_number ?? null,
-          })
-        })
-
-        technicianProfiles = (technicianRows ?? [])
-          .map(row => {
-            const userProfile = userProfileMap.get(row.id)
-
-            return {
-              user_id: row.id,
-              email: row.email ?? null,
-              full_name: userProfile?.full_name ?? null,
-              mobile_number: userProfile?.mobile_number ?? null,
-            }
-          })
-          .filter(technician => {
-            return Boolean(
-              technician.full_name ||
-                technician.email ||
-                technician.mobile_number,
-            )
-          })
-          .sort((a, b) => {
-            const nameA =
-              a.full_name ||
-              a.email ||
-              'Technician'
-
-            const nameB =
-              b.full_name ||
-              b.email ||
-              'Technician'
-
-            return nameA.localeCompare(nameB)
-          })
-      }
-
-      setTechnicians(technicianProfiles)
+      setTechnicians((technicianRows ?? []) as Technician[])
 
       const { data: requestRows, error: requestError } =
         await supabase
