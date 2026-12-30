@@ -34,6 +34,7 @@ import {
   queuedCollections,
   type Collection,
 } from '@/lib/collectQueue'
+import { filterBills, type Schedule } from '@/lib/collectFilter'
 import { flushVisits, logVisit, OUTCOME_LABEL, type VisitOutcome } from '@/lib/visitQueue'
 
 // Collector home: find the customer (search, or the unpaid list by area), take the
@@ -59,7 +60,6 @@ type OpenBill = {
   billing_schedule?: string | null
 }
 
-type Schedule = 'all' | 'mid_month' | 'end_of_month'
 const SCHEDULE_LABEL: Record<Exclude<Schedule, 'all'>, string> = {
   mid_month: 'Mid-month',
   end_of_month: 'End of month',
@@ -77,13 +77,6 @@ function dueText(due: string | null) {
   if (!due) return null
   const d = new Date(`${due.slice(0, 10)}T00:00:00`)
   return `Due ${d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })}`
-}
-
-// "Not due yet" = a future due date and nothing overdue. These are hidden from
-// the browse list (a collector only works due/overdue bills), but a search still
-// finds them so early payments can still be collected.
-function isNotDueYet(bill: OpenBill) {
-  return bill.days_overdue <= 0 && !!bill.due_date && bill.due_date.slice(0, 10) > todayPH()
 }
 
 // The full unpaid list, saved each time it loads with signal, so a collector with
@@ -150,6 +143,8 @@ export default function CollectScreen() {
   const [bills, setBills] = useState<OpenBill[]>([])
   const [search, setSearch] = useState('')
   const [schedule, setSchedule] = useState<Schedule>('all')
+  // Under Mid-month or End of month: show the bills that are not due yet instead of the due ones.
+  const [notDue, setNotDue] = useState(false)
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loadError, setLoadError] = useState('')
@@ -171,7 +166,7 @@ export default function CollectScreen() {
     if (pull) setRefreshing(true)
     setLoadError('')
     try {
-      const { data, error } = await supabase.rpc('collector_open_bills', { p_search: term.trim() || null, p_limit: 300 })
+      const { data, error } = await supabase.rpc('collector_open_bills', { p_search: term.trim() || null, p_limit: 1000 })
       if (error) throw error
       const rows = (data || []) as OpenBill[]
       setBills(rows)
@@ -219,29 +214,20 @@ export default function CollectScreen() {
 
   const searching = Boolean(search.trim())
 
-  // The browse list hides "not due yet" bills; a search shows everything it matches.
-  const shown = useMemo(() => bills.filter((bill) => searching || !isNotDueYet(bill)), [bills, searching])
-
-  // How many of the shown bills fall in each billing cycle, for the chips.
-  const scheduleCounts = useMemo(() => {
-    let mid = 0
-    let end = 0
-    for (const bill of shown) {
-      if (bill.billing_schedule === 'mid_month') mid += 1
-      else if (bill.billing_schedule === 'end_of_month') end += 1
-    }
-    return { all: shown.length, mid_month: mid, end_of_month: end }
-  }, [shown])
+  // The browse list hides "not due yet" bills unless asked for; a search shows everything it matches.
+  const { rows: shown, counts: scheduleCounts, dueCount, notDueCount } = useMemo(
+    () => filterBills(bills, { schedule, notDue, searching, today: todayPH() }),
+    [bills, schedule, notDue, searching],
+  )
 
   const sections = useMemo(() => {
     const groups = new Map<string, OpenBill[]>()
     for (const bill of shown) {
-      if (schedule !== 'all' && bill.billing_schedule !== schedule) continue
       const key = (bill.area || 'No area').trim()
       groups.set(key, [...(groups.get(key) || []), bill])
     }
     return [...groups.entries()]
-  }, [shown, schedule])
+  }, [shown])
 
   function open(bill: OpenBill) {
     // Offline, the saved list doesn't know about cash already kept on this phone.
@@ -422,7 +408,10 @@ export default function CollectScreen() {
         {(['all', 'mid_month', 'end_of_month'] as Schedule[]).map((key) => (
           <Pressable
             key={key}
-            onPress={() => setSchedule(key)}
+            onPress={() => {
+              setSchedule(key)
+              setNotDue(false)
+            }}
             style={[styles.filterChip, schedule === key && styles.filterChipOn]}
           >
             <Text style={[styles.filterChipText, schedule === key && { color: colors.bg }]}>
@@ -431,8 +420,29 @@ export default function CollectScreen() {
           </Pressable>
         ))}
       </View>
+      {!searching && schedule !== 'all' ? (
+        <View style={styles.filterRow}>
+          {[false, true].map((later) => (
+            <Pressable
+              key={String(later)}
+              onPress={() => setNotDue(later)}
+              style={[styles.filterChip, notDue === later && styles.filterChipOn]}
+            >
+              <Text style={[styles.filterChipText, notDue === later && { color: colors.bg }]}>
+                {later ? `Not yet due (${notDueCount})` : `Due or overdue (${dueCount})`}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       {!searching ? (
-        <Text style={styles.filterHint}>Showing bills due or overdue. Search a name to collect one that isn’t due yet.</Text>
+        <Text style={styles.filterHint}>
+          {schedule === 'all'
+            ? 'Showing bills due or overdue. For bills not due yet, pick Mid-month or End of month, or search a name.'
+            : notDue
+              ? `Showing ${SCHEDULE_LABEL[schedule].toLowerCase()} bills that are not due yet.`
+              : `Showing ${SCHEDULE_LABEL[schedule].toLowerCase()} bills due or overdue.`}
+        </Text>
       ) : null}
 
       {queue.length > 0 && (
@@ -468,8 +478,8 @@ export default function CollectScreen() {
               ? 'No unpaid bill matches that.'
               : bills.length > 0
                 ? schedule !== 'all'
-                  ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} bills due right now.`
-                  : 'Nothing due right now. Bills that are not due yet are hidden — search a name to collect one early.'
+                  ? `No ${SCHEDULE_LABEL[schedule].toLowerCase()} bills ${notDue ? 'waiting for their due date' : 'due right now'}.`
+                  : 'Nothing due right now. For bills not due yet, pick Mid-month or End of month.'
                 : 'No unpaid bills. Nice work!'}
           </Text>
         ) : (
