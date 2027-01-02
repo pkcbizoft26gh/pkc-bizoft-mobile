@@ -1537,8 +1537,17 @@ export default function JobsScreen() {
               }
               return (
                 <>
-                  <Text style={styles.modalTitle}>Job accepted</Text>
-                  <Text style={styles.modalHint}>
+                  <Pressable
+                    onPress={() => setModeFor(null)}
+                    hitSlop={12}
+                    accessibilityRole="button"
+                    accessibilityLabel="Close"
+                    style={styles.modalClose}
+                  >
+                    <Ionicons name="close" size={22} color={colors.text} />
+                  </Pressable>
+                  <Text style={[styles.modalTitle, { paddingRight: 32 }]}>Job accepted</Text>
+                  <Text style={[styles.modalHint, styles.modalHintStrong]}>
                     You now have {active} of {MAX_ACTIVE_JOBS} active jobs.{' '}
                     {left > 0
                       ? `You can take ${left} more.`
@@ -1550,7 +1559,7 @@ export default function JobsScreen() {
                       onPress={() => modeFor && void openCrewPicker(modeFor)}
                       style={[styles.modalButton, styles.stacked]}
                     >
-                      <Text style={styles.modalButtonText}>Team up on this job</Text>
+                      <Text style={[styles.modalButtonText, { fontSize: 15 }]}>Team up on this job</Text>
                     </Pressable>
 
                     <Pressable
@@ -1558,7 +1567,7 @@ export default function JobsScreen() {
                       disabled={left === 0}
                       style={[styles.modalButton, styles.modalGhost, styles.stacked, left === 0 && { opacity: 0.4 }]}
                     >
-                      <Text style={styles.modalGhostText}>
+                      <Text style={[styles.modalGhostText, styles.modalGhostTextStrong]}>
                         {left > 0 ? `Accept more jobs (${left} left)` : 'Accept more jobs (limit reached)'}
                       </Text>
                     </Pressable>
@@ -1567,14 +1576,14 @@ export default function JobsScreen() {
                       onPress={() => goTo('MY ACTIVE JOBS')}
                       style={[styles.modalButton, styles.modalGhost, styles.stacked]}
                     >
-                      <Text style={styles.modalGhostText}>See my jobs ({active})</Text>
+                      <Text style={[styles.modalGhostText, styles.modalGhostTextStrong]}>See my jobs ({active})</Text>
                     </Pressable>
 
                     <Pressable
                       onPress={() => setModeFor(null)}
                       style={[styles.modalButton, styles.modalGhost, styles.stacked]}
                     >
-                      <Text style={styles.modalGhostText}>
+                      <Text style={[styles.modalGhostText, styles.modalGhostTextStrong]}>
                         That&apos;s enough, keep {active === 1 ? 'my 1 job' : `my ${active} jobs`}
                       </Text>
                     </Pressable>
@@ -2611,7 +2620,29 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accent,
   },
   // For a button on its own line: `flex: 1` or `flex: 0` in a column loses its height in a browser.
-  stacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto' },
+  // minHeight keeps the button tall on Android too, where `flex: 1` in a column
+  // let it shrink to a thin line.
+  stacked: { flexGrow: 0, flexShrink: 0, flexBasis: 'auto', minHeight: 46 },
+  modalClose: {
+    position: 'absolute',
+    top: 14,
+    right: 14,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 1,
+  },
+  modalHintStrong: {
+    color: colors.text,
+    fontSize: 15,
+    lineHeight: 21,
+  },
+  modalGhostTextStrong: {
+    color: colors.text,
+    fontSize: 15,
+  },
   modalGhost: {
     backgroundColor: 'transparent',
     borderWidth: 1,
